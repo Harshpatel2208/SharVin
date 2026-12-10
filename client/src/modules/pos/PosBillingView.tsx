@@ -900,6 +900,7 @@ export const PosBillingView: React.FC<PosBillingViewProps> = ({ onBackToOverview
               key={method}
               type="button"
               onClick={() => selectPayment(method)}
+              aria-pressed={paymentMethod === method}
               className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl text-xs font-bold transition ${
                 paymentMethod === method ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20' : 'bg-white text-slate-700 shadow-sm border border-slate-100'
               }`}
@@ -913,10 +914,11 @@ export const PosBillingView: React.FC<PosBillingViewProps> = ({ onBackToOverview
         {(alwaysShowCustomer || paymentMethod === 'credit') && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-2xl bg-white shadow-sm border border-slate-100">
             <div>
-              <label className="text-xs font-bold text-slate-700 block mb-1">
+              <label htmlFor="pos-customer-phone" className="text-xs font-bold text-slate-700 block mb-1">
                 {t('Customer Phone')} {paymentMethod === 'credit' && <span className="text-rose-500">*</span>}
               </label>
               <input
+                id="pos-customer-phone"
                 type="tel"
                 maxLength={10}
                 pattern="[6-9][0-9]{9}"
@@ -927,8 +929,9 @@ export const PosBillingView: React.FC<PosBillingViewProps> = ({ onBackToOverview
               />
             </div>
             <div>
-              <label className="text-xs font-bold text-slate-700 block mb-1">{t('Customer Name')}</label>
+              <label htmlFor="pos-customer-name" className="text-xs font-bold text-slate-700 block mb-1">{t('Customer Name')}</label>
               <input
+                id="pos-customer-name"
                 type="text"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}

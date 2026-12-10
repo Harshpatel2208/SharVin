@@ -791,7 +791,7 @@ export const WholesaleCartView: React.FC<WholesaleCartViewProps> = ({
                           </div>
 
                           {/* Stepper Controls & Actions */}
-                          <div className="flex items-center justify-between md:justify-end gap-6 border-t md:border-t-0 border-slate-200 pt-3 md:pt-0">
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-200 pt-3 md:justify-end md:border-t-0 md:pt-0">
                             {/* Quantity Stepper */}
                             <div className="flex flex-col items-center gap-1">
                               <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-xl border border-slate-200">
@@ -802,7 +802,8 @@ export const WholesaleCartView: React.FC<WholesaleCartViewProps> = ({
                                     item.quantity - 1
                                   )}
                                   disabled={item.quantity <= 1 || item.isOutOfStock || item.stockAvailable === 0}
-                                  className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 flex items-center justify-center transition"
+                                  aria-label={t('Decrease quantity')}
+                                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-800 transition hover:bg-slate-200 disabled:opacity-40"
                                 >
                                   <Minus className="w-3.5 h-3.5" />
                                 </button>
@@ -828,7 +829,8 @@ export const WholesaleCartView: React.FC<WholesaleCartViewProps> = ({
                                   )}
                                   disabled={item.isOutOfStock || item.stockAvailable === 0 || (item.stockAvailable !== null && item.quantity >= item.stockAvailable!)}
                                   title={item.isOutOfStock || item.stockAvailable === 0 ? 'Item out of stock in wholesaler godown' : 'Increase quantity'}
-                                  className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 flex items-center justify-center transition"
+                                  aria-label={t('Increase quantity')}
+                                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-800 transition hover:bg-slate-200 disabled:opacity-40"
                                 >
                                   <Plus className="w-3.5 h-3.5" />
                                 </button>
@@ -857,7 +859,7 @@ export const WholesaleCartView: React.FC<WholesaleCartViewProps> = ({
                             </div>
 
                             {/* Line Total */}
-                            <div className="text-right min-w-[100px]">
+                            <div className="min-w-0 flex-1 break-words text-right">
                               <span className="text-[10px] text-slate-500 block uppercase tracking-wider">{t("Line Total")}</span>
                               <span className="text-base font-black text-amber-600">
                                 ₹{item.lineTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -867,8 +869,8 @@ export const WholesaleCartView: React.FC<WholesaleCartViewProps> = ({
                             {/* Trash Button */}
                             <button
                               onClick={() => handleRemoveItem(currentCart.wholesaler.wholesalerId, item.orderItemId)}
-                              title={t("Remove item from draft order")}
-                              className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition"
+                              aria-label={t("Remove item from draft order")}
+                              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>

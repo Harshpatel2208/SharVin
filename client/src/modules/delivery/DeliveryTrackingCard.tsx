@@ -77,7 +77,7 @@ export const DeliveryTrackingCard: React.FC<DeliveryTrackingCardProps> = ({
             <div
               className="absolute right-0 top-0 flex flex-col items-end"
             >
-              <div className="px-2.5 py-0.5 bg-blue-600 text-white rounded-md text-[11px] font-bold shadow-md whitespace-nowrap mb-1 animate-bounce">
+              <div className="px-2.5 py-0.5 bg-blue-600 text-white rounded-md text-[11px] font-bold shadow-md whitespace-nowrap mb-1">
                 {t(isVerified ? 'Delivered' : 'On the Way')}
               </div>
               <div className="w-8 h-8 rounded-full bg-blue-600 border-2 border-white flex items-center justify-center text-white shadow-lg">

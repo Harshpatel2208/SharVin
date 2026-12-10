@@ -335,7 +335,7 @@ export const AppLayout: React.FC = () => {
                       <Icon className={`h-6 w-6 ${isActive ? 'stroke-[2.4]' : 'stroke-2'}`} />
                       {count > 0 && <span className="absolute right-0 top-0 min-w-4 rounded-full bg-rose-500 px-1 text-center text-[9px] font-bold leading-4 text-white">{count > 99 ? '99+' : count}</span>}
                     </span>
-                    <span className={`truncate text-[10px] ${isActive ? 'font-bold' : 'font-medium'}`}>{t(item.label)}</span>
+                    <span className={`w-full break-words text-center text-xs leading-tight ${isActive ? 'font-bold' : 'font-medium'}`}>{t(item.label)}</span>
                   </>
                 )}
               </NavLink>

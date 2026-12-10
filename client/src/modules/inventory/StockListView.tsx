@@ -91,14 +91,20 @@ export function StockListView({
       {actionError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-base text-rose-800">{actionError}</p>}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm md:flex-row md:items-center md:justify-between">
         <div className="relative w-full md:max-w-md">
-          <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t('Search stock by name, brand, or barcode')}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-4 text-base text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          />
+          <label htmlFor="stock-search" className="mb-1 block px-1 text-sm font-semibold text-slate-700">
+            {t('Search stock by name, brand, or barcode')}
+          </label>
+          <div className="relative">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              id="stock-search"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t('Search stock by name, brand, or barcode')}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-4 text-base text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            />
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 md:justify-end">
           {filterChips.map((chip) => (
