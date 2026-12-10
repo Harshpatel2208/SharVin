@@ -925,4 +925,5 @@ export const en = {
   "Install SharVin": "Install SharVin",
   "Android Chrome: Open the browser menu and choose Install app or Add to Home screen.": "Android Chrome: Open the browser menu and choose Install app or Add to Home screen.",
   "iPhone Safari: Tap Share, then Add to Home Screen, then Add.": "iPhone Safari: Tap Share, then Add to Home Screen, then Add.",
+  "Back to Home": "Back to Home",
 } as const;

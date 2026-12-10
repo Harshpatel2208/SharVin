@@ -2,7 +2,7 @@ import { useI18n } from '../../i18n/I18nContext';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import React, { useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { Building2, Eye, EyeOff, LockKeyhole, Store } from 'lucide-react';
+import { ArrowLeft, Building2, Eye, EyeOff, LockKeyhole, Store } from 'lucide-react';
 import { useRole } from '../../context/RoleContext';
 const DevQuickLogin = import.meta.env.DEV ? React.lazy(() =>
   import('./DevQuickLogin').then(({ DevQuickLogin }) => ({ default: DevQuickLogin }))
@@ -45,7 +45,12 @@ export const LoginView: React.FC = () => {
   return (
     <main className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10 pb-24">
       <section className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-xl">
-        <div className="mb-3 flex justify-end"><LanguageSwitcher /></div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <Link to="/" replace className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" /> {t('Back to Home')}
+          </Link>
+          <LanguageSwitcher />
+        </div>
         <div className="mx-auto mb-6 grid h-14 w-14 place-items-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-600/20">
           <Building2 className="h-7 w-7" />
         </div>
