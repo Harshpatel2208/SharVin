@@ -229,7 +229,7 @@ export const BusinessSettingsView: React.FC = () => {
                 onClick={toggleAlwaysShowPosCustomer}
                 className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition-colors ${alwaysShowPosCustomer ? 'bg-blue-600' : 'bg-slate-300'}`}
               >
-                <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${alwaysShowPosCustomer ? 'translate-x-6' : 'translate-x-1'}`} />
+                <span aria-hidden="true" className={`pointer-events-none absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${alwaysShowPosCustomer ? 'translate-x-5' : 'translate-x-0'}`} />
               </button>
             </div>
           </section>
