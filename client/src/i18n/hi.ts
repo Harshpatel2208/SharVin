@@ -928,4 +928,8 @@ export const hi = {
   "Android Chrome: Open the browser menu and choose Install app or Add to Home screen.": "Android Chrome में ब्राउज़र का मेन्यू खोलें और Install app या Add to Home screen चुनें।",
   "iPhone Safari: Tap Share, then Add to Home Screen, then Add.": "iPhone Safari में Share दबाएँ, फिर Add to Home Screen और फिर Add दबाएँ।",
   "Back to Home": "होम पर वापस जाएँ",
+  "Session expiring soon": "सत्र जल्द समाप्त होगा",
+  "Your session expires within 15 minutes because you have been inactive.": "आपने कुछ समय से ऐप इस्तेमाल नहीं किया, इसलिए आपका सत्र 15 मिनट में समाप्त हो जाएगा।",
+  "Could not extend your session. Check your connection and try again.": "सत्र बढ़ाया नहीं जा सका। इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें।",
+  "Stay signed in": "साइन इन बनाए रखें",
 } satisfies Dictionary;

@@ -16,7 +16,7 @@ import { toSafeTenantProfile, tradeCapabilities, tradeProfile } from './auth-res
 import { isDevAuthEnabled } from './auth-dev';
 import { accounts as demoAccounts } from '../../scripts/demo-ecosystem-manifest';
 
-const JWT_EXPIRES_IN = '8h';
+export const SESSION_IDLE_TTL_SECONDS = 72 * 60 * 60;
 const EMAIL_OTP_TTL_MS = 10 * 60 * 1000;
 const EMAIL_OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const EMAIL_OTP_MAX_ATTEMPTS = 5;
@@ -239,7 +239,7 @@ export class AuthService {
   }
 
   static generateToken(payload: JwtAuthPayload): string {
-    return jwt.sign(payload, getJwtSecret(), { expiresIn: JWT_EXPIRES_IN, issuer: 'sharvin-api', audience: 'sharvin-clients' });
+    return jwt.sign(payload, getJwtSecret(), { expiresIn: SESSION_IDLE_TTL_SECONDS, issuer: 'sharvin-api', audience: 'sharvin-clients' });
   }
 
   static async register(input: RegisterInput) {

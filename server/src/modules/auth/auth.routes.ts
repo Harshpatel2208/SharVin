@@ -27,6 +27,7 @@ if (isDevAuthEnabled()) {
 
 // Protected routes
 router.get('/me', authenticate, AuthController.getMe);
+router.post('/session/activity', authenticate, enforceOfflineTenant, AuthController.renewSession);
 router.patch('/language', authenticate, enforceOfflineTenant, AuthController.updateLanguage);
 router.get('/profile', authenticate, authorizeOwner, AuthController.getProfile);
 router.post('/email/request-change', otpResendLimiter, authenticate, authorizeOwner, AuthController.requestEmailChange);

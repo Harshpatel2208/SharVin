@@ -2,7 +2,8 @@ import { indianLanguageCodes } from '../i18n/indian-languages';
 import { SubscriptionService } from '../subscriptions/subscription.service';
 import { Response, NextFunction, CookieOptions } from 'express';
 import { AppError, AppErrorCode } from '../../utils/app-error';
-import { AuthService } from './auth.service';
+import { AuthService, SESSION_IDLE_TTL_SECONDS } from './auth.service';
+import jwt from 'jsonwebtoken';
 import { registerSchema, loginSchema, updateOwnerPinSchema, createSubAccountSchema, verifyEmailSchema, resendEmailOtpSchema, updateBusinessProfileSchema } from './auth.validation';
 import { AuthenticatedRequest } from '../../types/auth.types';
 import { emailChangeRequestSchema, emailChangeVerifySchema } from './auth.validation';
@@ -20,10 +21,16 @@ const sessionCookieOptions = (): CookieOptions => {
   };
 };
 
-const attachSessionCookie = <T extends { token: string }>(res: Response, result: T): Omit<T, 'token'> => {
+function writeSessionCookie(res: Response, token: string) {
+  res.cookie('token', token, { ...sessionCookieOptions(), maxAge: SESSION_IDLE_TTL_SECONDS * 1000 });
+  const claims = jwt.decode(token);
+  return typeof claims === 'object' && claims?.exp ? claims.exp * 1000 : null;
+}
+
+const attachSessionCookie = <T extends { token: string; user: object }>(res: Response, result: T) => {
   const { token, ...safeResult } = result;
-  res.cookie('token', token, { ...sessionCookieOptions(), maxAge: 8 * 60 * 60 * 1000 });
-  return safeResult;
+  const sessionExpiresAt = writeSessionCookie(res, token);
+  return { ...safeResult, user: { ...result.user, sessionExpiresAt } };
 };
 
 export class AuthController {
@@ -214,6 +221,25 @@ export class AuthController {
     }
   }
 
+  static renewSession(req: AuthenticatedRequest, res: Response): void {
+    const session = req.user!;
+    if (typeof req.cookies?.token !== 'string' || !req.cookies.token) {
+      res.status(401).json({ success: false, error: 'Browser session required' });
+      return;
+    }
+    const token = AuthService.generateToken({
+      userId: session.userId,
+      tenantId: session.tenantId,
+      userType: session.userType,
+      principalId: session.principalId,
+      principalKind: session.principalKind,
+      roleName: session.roleName,
+      permissions: session.permissions,
+    });
+    const sessionExpiresAt = writeSessionCookie(res, token);
+    res.set('Cache-Control', 'no-store').json({ success: true, data: { sessionExpiresAt } });
+  }
+
   static async getMe(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       if (!req.user?.userId) {
@@ -230,7 +256,7 @@ export class AuthController {
         await SubscriptionService.getSubscriptionSummary(req.user.tenantId);
       res.status(200).json({
         success: true,
-        data: { ...user, subscriptionSummary },
+        data: { ...user, subscriptionSummary, sessionExpiresAt: req.user.exp ? req.user.exp * 1000 : null },
         error: null,
       });
     } catch (error: any) {

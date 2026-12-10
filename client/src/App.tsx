@@ -4,6 +4,7 @@ import { I18nProvider } from './i18n/I18nContext';
 import { RoleProvider, useRole } from './context/RoleContext';
 import { AppLayout } from './components/layout/AppLayout';
 import { RequireAuth, ProtectedViewGuard } from './components/auth/ProtectedViewGuard';
+import { SessionExpiryWarning } from './components/auth/SessionExpiryWarning';
 import { AppErrorBoundary } from './components/ui/AppErrorBoundary';
 import { PageLoadingFallback } from './components/ui/PageLoadingFallback';
 import { canViewBilling } from './modules/subscriptions/types';
@@ -164,6 +165,7 @@ export default function App() {
       <RoleProvider>
         <I18nProvider>
           <AppErrorBoundary>
+            <SessionExpiryWarning />
             <React.Suspense fallback={<PageLoadingFallback />}>
               <Routes>
                 <Route path="/" element={<PublicHomeRoute />} />

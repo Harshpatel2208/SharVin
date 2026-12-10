@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { chatSocketService } from '../modules/chat/chatSocketService';
 import { networkFetch, OfflineNetworkError } from '../offline/networkFetch';
 import { clearTenantOfflineData } from '../offline/sharvinDb';
@@ -25,6 +25,7 @@ export interface AuthenticatedUser {
   canSell?: boolean;
   whatsappNumber?: string | null;
   preferredLanguage?: string;
+  sessionExpiresAt?: number | null;
   schemesEnabled?: boolean;
   profile?: {
     schemesEnabled?: boolean;
@@ -75,6 +76,8 @@ interface RoleContextType {
   verifyEmail: (email: string, otp: string) => Promise<void>;
   resendVerificationOtp: (email: string) => Promise<void>;
   logout: () => Promise<void>;
+  sessionExpiringSoon: boolean;
+  renewSession: () => Promise<void>;
   setRole: (role: UserRole) => void;
   toggleRole: () => void;
   retailerSubRole: RetailerSubRole;
@@ -97,11 +100,14 @@ const responseError = (body: any, fallback: string): string =>
 
 const offlineSessionKey = 'sharvin_offline_pos_session';
 const offlineSessionDuration = 24 * 60 * 60 * 1000;
+const sessionWarningMs = 15 * 60 * 1000;
+const activityIntervalMs = 60_000;
 
 function readOfflineSession() {
   try {
     const value = JSON.parse(sessionStorage.getItem(offlineSessionKey) ?? 'null') as { user: AuthenticatedUser; savedAt: number } | null;
-    return value?.user?.id && value.user.userType === 'retailer' && Date.now() - value.savedAt < offlineSessionDuration
+    return value?.user?.id && value.user.userType === 'retailer' && Date.now() - value.savedAt < offlineSessionDuration &&
+      (value.user.sessionExpiresAt == null || value.user.sessionExpiresAt > Date.now())
       ? value.user : null;
   } catch { return null; }
 }
@@ -114,9 +120,9 @@ function rememberOfflineSession(user: AuthenticatedUser | null) {
       sessionStorage.removeItem(offlineSessionKey);
       return;
     }
-    const { id, principalId, principalKind, fullName, userType, roleName, businessName, profile, preferredLanguage } = user;
+    const { id, principalId, principalKind, fullName, userType, roleName, businessName, profile, preferredLanguage, sessionExpiresAt } = user;
     sessionStorage.setItem(offlineSessionKey, JSON.stringify({ savedAt: Date.now(), user: {
-      id, principalId, principalKind, fullName, userType, roleName, businessName, preferredLanguage,
+      id, principalId, principalKind, fullName, userType, roleName, businessName, preferredLanguage, sessionExpiresAt,
       permissions: ['pos.read', 'pos.sell'], profile: { gstNumber: profile?.gstNumber },
     } }));
   } catch { /* Session storage is optional for online operation. */ }
@@ -129,7 +135,12 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [pinUnlockedUntil, setPinUnlockedUntil] = useState(0);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pendingProtectedAction, setPendingProtectedAction] = useState<string | null>(null);
+  const [sessionExpiringSoon, setSessionExpiringSoon] = useState(false);
   const sessionGeneration = useRef(0);
+  const syncSession = useRef<() => void>(() => {});
+  const renewal = useRef<Promise<void> | null>(null);
+  const lastActivityRequest = useRef(0);
+  const signingOut = useRef(false);
 
   useEffect(() => {
     // Remove JWTs issued by older builds; authentication now relies exclusively on the HttpOnly cookie.
@@ -153,14 +164,89 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!stillCurrent()) return;
         const cached = error instanceof OfflineNetworkError ? readOfflineSession() : null;
         if (!(error instanceof OfflineNetworkError)) rememberOfflineSession(null);
+        if (!cached) chatSocketService.disconnect();
         setUser(cached);
         setIsOfflineSession(Boolean(cached));
       } finally { if (stillCurrent()) setReady(true); }
     };
+    syncSession.current = () => { void load(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') void load(); };
     void load();
     window.addEventListener('online', load);
-    return () => { mounted = false; window.removeEventListener('online', load); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      mounted = false;
+      window.removeEventListener('online', load);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
+
+  const tenantId = user?.id;
+  const principalId = user?.principalId;
+  const expiresAt = user?.sessionExpiresAt;
+  const renewSession = useCallback(() => {
+    if (renewal.current) return renewal.current;
+    if (!tenantId || !navigator.onLine || signingOut.current) return Promise.reject(new Error('The session could not be renewed.'));
+    lastActivityRequest.current = Date.now();
+    const generation = sessionGeneration.current;
+    const work = (async () => {
+      const response = await fetch('/api/v1/auth/session/activity', {
+        method: 'POST', credentials: 'include',
+        headers: { 'X-Sharvin-Sync-Tenant': tenantId },
+      });
+      if (response.status === 401 || response.status === 403) {
+        syncSession.current();
+        throw new Error('The session could not be renewed.');
+      }
+      const body = await response.json();
+      const sessionExpiresAt = body.data?.sessionExpiresAt;
+      if (!response.ok || !body.success || !Number.isFinite(sessionExpiresAt)) throw new Error('The session could not be renewed.');
+      if (generation !== sessionGeneration.current) {
+        syncSession.current();
+        return;
+      }
+      setUser((current) => current?.id === tenantId && current.principalId === principalId
+        ? { ...current, sessionExpiresAt } : current);
+    })().finally(() => { renewal.current = null; });
+    renewal.current = work;
+    return work;
+  }, [tenantId, principalId]);
+
+  useEffect(() => {
+    if (!tenantId || isOfflineSession) return;
+    const onActivity = (event: Event) => {
+      if (event.isTrusted && navigator.onLine && document.visibilityState === 'visible' && Date.now() - lastActivityRequest.current >= activityIntervalMs) {
+        void renewSession().catch(() => {});
+      }
+    };
+    window.addEventListener('pointerdown', onActivity, { passive: true, capture: true });
+    window.addEventListener('wheel', onActivity, { passive: true, capture: true });
+    window.addEventListener('keydown', onActivity, true);
+    return () => {
+      window.removeEventListener('pointerdown', onActivity, true);
+      window.removeEventListener('wheel', onActivity, true);
+      window.removeEventListener('keydown', onActivity, true);
+    };
+  }, [tenantId, isOfflineSession, renewSession]);
+
+  useEffect(() => {
+    if (user && !isOfflineSession) rememberOfflineSession(user);
+  }, [user, isOfflineSession]);
+
+  useEffect(() => {
+    setSessionExpiringSoon(false);
+    if (!expiresAt) return;
+    let timer: number;
+    const check = () => {
+      window.clearTimeout(timer);
+      const remaining = expiresAt - Date.now();
+      setSessionExpiringSoon(remaining > 0 && remaining <= sessionWarningMs);
+      if (remaining <= 0) syncSession.current();
+      else timer = window.setTimeout(check, remaining > sessionWarningMs ? remaining - sessionWarningMs : remaining);
+    };
+    check();
+    return () => window.clearTimeout(timer);
+  }, [expiresAt]);
 
   const login = async (identifier: string, password: string) => {
     const res = await fetch('/api/v1/auth/login', {
@@ -176,6 +262,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setSession = (nextUser: AuthenticatedUser) => {
     sessionGeneration.current++;
+    lastActivityRequest.current = Date.now();
     rememberOfflineSession(nextUser);
     setUser(nextUser);
     setIsOfflineSession(false);
@@ -230,8 +317,12 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
-    const response = await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
-    if (!response.ok) throw new Error('Could not sign out. Please try again.');
+    signingOut.current = true;
+    try {
+      await renewal.current?.catch(() => {});
+      const response = await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
+      if (!response.ok) throw new Error('Could not sign out. Please try again.');
+    } finally { signingOut.current = false; }
     sessionGeneration.current++;
     setUser(null);
     setIsOfflineSession(false);
@@ -309,6 +400,8 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
     verifyEmail,
     resendVerificationOtp,
     logout,
+    sessionExpiringSoon,
+    renewSession,
     // Identity is established by login and cannot be changed by UI controls.
     setRole: () => undefined,
     toggleRole: () => undefined,

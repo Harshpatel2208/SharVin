@@ -926,4 +926,8 @@ export const en = {
   "Android Chrome: Open the browser menu and choose Install app or Add to Home screen.": "Android Chrome: Open the browser menu and choose Install app or Add to Home screen.",
   "iPhone Safari: Tap Share, then Add to Home Screen, then Add.": "iPhone Safari: Tap Share, then Add to Home Screen, then Add.",
   "Back to Home": "Back to Home",
+  "Session expiring soon": "Session expiring soon",
+  "Your session expires within 15 minutes because you have been inactive.": "Your session expires within 15 minutes because you have been inactive.",
+  "Could not extend your session. Check your connection and try again.": "Could not extend your session. Check your connection and try again.",
+  "Stay signed in": "Stay signed in",
 } as const;

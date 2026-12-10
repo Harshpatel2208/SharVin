@@ -2,6 +2,7 @@ import { Request } from 'express';
 import { BusinessTier, UserType } from '@prisma/client';
 
 export interface JwtAuthPayload {
+  exp?: number;
   /** Tenant owner ID retained for compatibility with existing business-scoped services. */
   userId: string;
   /** Canonical business boundary. This currently aliases the tenant owner User ID. */
