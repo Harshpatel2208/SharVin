@@ -14,11 +14,17 @@ import { defaultPermissionsForRole, resolvePermissions, rolesForTenant } from '.
 import { BrevoRecipientRejectedError, EmailService } from '../../services/email.service';
 import { toSafeTenantProfile, tradeCapabilities, tradeProfile } from './auth-response';
 import { isDevAuthEnabled } from './auth-dev';
+import { accounts as demoAccounts } from '../../scripts/demo-ecosystem-manifest';
 
 const JWT_EXPIRES_IN = '8h';
 const EMAIL_OTP_TTL_MS = 10 * 60 * 1000;
 const EMAIL_OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const EMAIL_OTP_MAX_ATTEMPTS = 5;
+const groupCDemoLoginAliases = new Map(
+  demoAccounts.filter(({ group }) => group === 'c').map(({ id, key, email }) => [
+    email, { id, email: `${key}@example.com` },
+  ]),
+);
 
 function createEmailOtpHash(email: string, otp: string): string {
   return createHmac('sha256', getJwtSecret()).update(`${email.toLowerCase()}:${otp}`).digest('hex');
@@ -548,6 +554,15 @@ export class AuthService {
       prisma.wholesalerSubUser.findMany({ where: { OR: [{ phoneNumber: identifier }, { email: identifier }] }, include: { permissions: true }, take: 2 }),
     ]);
     const [owners, retailerStaff, wholesalerStaff] = matches;
+    const exactMatchCount = owners.length + retailerStaff.length + wholesalerStaff.length;
+    const demoAlias = exactMatchCount === 0 ? groupCDemoLoginAliases.get(identifier) : undefined;
+    if (demoAlias) {
+      const demoOwner = await prisma.user.findFirst({
+        where: { ...demoAlias, phoneNumber: null },
+        include: { retailerProfile: true, wholesalerProfile: true },
+      });
+      if (demoOwner) owners.push(demoOwner);
+    }
     const matchCount = owners.length + retailerStaff.length + wholesalerStaff.length;
     if (matchCount !== 1) throw new AppError(AppErrorCode.UNAUTHORIZED, 'Invalid credentials', 401);
 
