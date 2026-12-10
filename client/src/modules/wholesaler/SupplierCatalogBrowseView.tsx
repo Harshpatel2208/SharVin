@@ -9,6 +9,7 @@ import { networkRequest, repeatLastOrder, type NetworkPartners, type NetworkConn
 const primary = 'inline-flex min-h-12 items-center justify-center rounded-xl bg-blue-700 px-4 text-base font-semibold text-white hover:bg-blue-800 disabled:opacity-50';
 const secondary = 'inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 px-4 text-base font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50';
 const money = (value: number) => value.toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
+const STOCK_REFRESH_INTERVAL_MS = 10_000;
 
 function ProductCard({ item, supplierId, canOrder }: { item: SupplierCatalogItem; supplierId: string; canOrder: boolean }) {
   const { t } = useI18n();
@@ -97,15 +98,50 @@ export function SupplierCatalogBrowseView() {
     const controller = new AbortController();
     setLoading(true);
     setError('');
+    const params = new URLSearchParams({ search, page: String(page) });
+    const path = `/api/v1/network/suppliers/${encodeURIComponent(supplierId)}/catalog?${params}`;
+    let inFlight = false;
+    let initialRequestStarted = false;
+
+    const load = async (initial: boolean) => {
+      if (inFlight || controller.signal.aborted) return;
+      inFlight = true;
+      try {
+        const data = await networkRequest<SupplierCatalog>(path, { signal: controller.signal, cache: 'no-store' });
+        if (controller.signal.aborted) return;
+        setCatalog(data);
+        setError('');
+      } catch (failure) {
+        if (!controller.signal.aborted && initial) {
+          setError(failure instanceof Error ? failure.message : 'Could not load supplier catalog.');
+          setCatalog(null);
+        }
+      } finally {
+        inFlight = false;
+        if (initial && !controller.signal.aborted) setLoading(false);
+      }
+    };
+
+    const refresh = () => {
+      if (initialRequestStarted && document.visibilityState === 'visible' && navigator.onLine) void load(false);
+    };
     const timeout = window.setTimeout(() => {
-      const params = new URLSearchParams({ search, page: String(page) });
-      networkRequest<SupplierCatalog>(`/api/v1/network/suppliers/${encodeURIComponent(supplierId)}/catalog?${params}`, { signal: controller.signal })
-        .then((data) => { if (!controller.signal.aborted) setCatalog(data); })
-        .catch((failure: Error) => { if (!controller.signal.aborted) { setError(failure.message); setCatalog(null); } })
-        .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      initialRequestStarted = true;
+      void load(true);
     }, 200);
-    return () => { controller.abort(); window.clearTimeout(timeout); };
-  }, [supplierId, page, search, canRead]);
+    const interval = window.setInterval(refresh, STOCK_REFRESH_INTERVAL_MS);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timeout);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('online', refresh);
+    };
+  }, [supplierId, page, search, canRead, user?.id]);
   if (!canRead) return <Navigate to="/forbidden" replace />;
   const supplier = catalog?.supplier.id === supplierId ? catalog.supplier : undefined;
   const repeatOrder = async () => {
