@@ -924,4 +924,7 @@ export const hi = {
   "Nearest Expiry": "निकटतम एक्सपायरी",
   "Expiring Soon": "जल्द मियाद पूरी होगी",
   "Order More": "और मँगाएँ",
+  "Install SharVin": "SharVin इंस्टॉल करें",
+  "Android Chrome: Open the browser menu and choose Install app or Add to Home screen.": "Android Chrome में ब्राउज़र का मेन्यू खोलें और Install app या Add to Home screen चुनें।",
+  "iPhone Safari: Tap Share, then Add to Home Screen, then Add.": "iPhone Safari में Share दबाएँ, फिर Add to Home Screen और फिर Add दबाएँ।",
 } satisfies Dictionary;

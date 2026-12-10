@@ -1,6 +1,7 @@
 import { useI18n } from '../../i18n/I18nContext';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
-import React from 'react';
+import { useEffect, useState, type FC } from 'react';
+import { consumeInstallPrompt } from './pwaInstall';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -36,8 +37,36 @@ const features = [
   },
 ] as const;
 
-export const LandingPageView: React.FC = () => {
+export const LandingPageView: FC = () => {
   const { t } = useI18n();
+  const [installed, setInstalled] = useState(() =>
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true,
+  );
+  useEffect(() => {
+    const onInstalled = () => setInstalled(true);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => window.removeEventListener('appinstalled', onInstalled);
+  }, []);
+
+  const install = async () => {
+    const showInstructions = () => {
+      const heading = document.getElementById('install-title');
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: 'center' });
+    };
+    const prompt = consumeInstallPrompt();
+    if (!prompt) {
+      showInstructions();
+      return;
+    }
+    try {
+      await prompt.prompt();
+      if ((await prompt.userChoice).outcome === 'accepted') setInstalled(true);
+    } catch {
+      showInstructions();
+    }
+  };
   return (
   <div className="min-h-screen bg-white text-slate-950">
     <header className="border-b border-white/10 bg-slate-950">
@@ -80,12 +109,13 @@ export const LandingPageView: React.FC = () => {
             >
               {t('Login / Register')} <ArrowRight className="h-5 w-5" />
             </Link>
-            <a
-              href="#download"
+            {!installed && <button
+              type="button"
+              onClick={() => void install()}
               className="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-white/10 px-7 text-base font-bold text-white ring-1 ring-white/30 backdrop-blur-sm transition hover:bg-white/20 active:scale-[0.98]"
             >
-              <Download className="h-5 w-5" /> {t('Download App (APK)')}
-            </a>
+              <Download aria-hidden="true" className="h-5 w-5" /> {t('Install SharVin')}
+            </button>}
           </div>
           <p className="mt-4 text-sm text-slate-300">
             {t('New to SharVin?')} <Link to="/signup" className="font-bold text-amber-200 hover:underline">{t('Create your business account')}</Link>
@@ -112,18 +142,13 @@ export const LandingPageView: React.FC = () => {
         </div>
       </section>
 
-      <section id="download" className="px-5 py-16 sm:px-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 rounded-3xl bg-slate-950 px-6 py-10 text-center text-white sm:flex-row sm:px-10 sm:text-left">
-          <div>
-            <p className="text-sm font-bold text-blue-300">{t('Android app')}</p>
-            <h2 className="mt-1 text-2xl font-black">{t('APK download is coming soon.')}</h2>
-            <p className="mt-2 text-sm text-slate-400">{t('Use the fast web app today on any phone, tablet, or computer.')}</p>
-          </div>
-          <Link to="/signup" className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl bg-white px-6 text-sm font-bold text-slate-950 hover:bg-slate-100">
-            {t('Start on the web')}
-          </Link>
+      {!installed && <section id="install" aria-labelledby="install-title" className="px-5 py-16 sm:px-8">
+        <div className="mx-auto max-w-6xl space-y-3 rounded-3xl bg-slate-950 px-6 py-10 text-white sm:px-10">
+          <h2 id="install-title" tabIndex={-1} className="text-2xl font-black">{t('Install SharVin')}</h2>
+          <p className="text-slate-200">{t('Android Chrome: Open the browser menu and choose Install app or Add to Home screen.')}</p>
+          <p className="text-slate-200">{t('iPhone Safari: Tap Share, then Add to Home Screen, then Add.')}</p>
         </div>
-      </section>
+      </section>}
     </main>
 
     <footer className="border-t border-slate-100 px-5 py-8 sm:px-8">

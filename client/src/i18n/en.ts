@@ -922,4 +922,7 @@ export const en = {
   "Nearest Expiry": "Nearest Expiry",
   "Expiring Soon": "Expiring Soon",
   "Order More": "Order More",
+  "Install SharVin": "Install SharVin",
+  "Android Chrome: Open the browser menu and choose Install app or Add to Home screen.": "Android Chrome: Open the browser menu and choose Install app or Add to Home screen.",
+  "iPhone Safari: Tap Share, then Add to Home Screen, then Add.": "iPhone Safari: Tap Share, then Add to Home Screen, then Add.",
 } as const;
