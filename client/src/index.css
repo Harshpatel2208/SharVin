@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', 'Noto Sans Gujarati', 'Noto Sans Devanagari', 'Shruti', 'Nirmala UI', 'Mangal', system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background-color: #FAFAFA;
+  color: #0F172A;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+code, kbd, samp, pre {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* Custom Clean Light Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* Tabular figures for ₹ currency, quantities, OTPs and counters */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  -moz-font-feature-settings: "tnum";
+  -webkit-font-feature-settings: "tnum";
+  font-feature-settings: "tnum";
+}
+
+/* Older-user touch targets helper */
+.touch-target {
+  min-height: 48px;
+  min-width: 48px;
+}
+
+@media (pointer: coarse) {
+  button, a, input, select, textarea {
+    touch-action: manipulation;
+  }
+}
+
+/* Keep existing dialogs and sheets inside the visible viewport. */
+.sharvin-modal-backdrop { overflow-y: auto; overscroll-behavior: contain; }
+.sharvin-modal-backdrop > :is(section, div, form, aside, article):not([data-modal-shell]) {
+  min-width: 0;
+  max-height: min(90dvh, calc(100dvh - 1.5rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-block: 0;
+}
+
+@media screen {
+  [data-modal-card] > :is(header, [data-modal-header]) {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: white;
+  }
+  [data-modal-card] > :is(footer, [data-modal-footer]) {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background-color: #f8fafc;
+  }
+}
+@media print {
+  .sharvin-modal-backdrop, .sharvin-modal-backdrop > [data-modal-card] {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media screen {
+  .sharvin-modal-backdrop > [data-modal-regions] { display: flex; flex-direction: column; overflow: hidden; }
+  [data-modal-regions] > :is([data-modal-header], [data-modal-footer]) { position: static; flex-shrink: 0; }
+  [data-modal-regions] > [data-modal-body] { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+}
+
+@media print {
+  body:has([data-print-document]) { overflow: visible !important; }
+  body:has([data-print-document]) :not([data-print-document], [data-print-document] *, :has([data-print-document])) { display: none !important; }
+  body:has([data-print-document]) :has([data-print-document]),
+  [data-print-document] { position: static !important; display: block !important; overflow: visible !important; height: auto !important; max-height: none !important; max-width: none !important; margin: 0 !important; padding: 0 !important; background: white !important; box-shadow: none !important; backdrop-filter: none !important; }
+  [data-print-document] button { display: none !important; }
+}

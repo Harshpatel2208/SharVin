@@ -1,0 +1,11 @@
+{
+  "id": "/",
+  "name": "SharVin B2B",
+  "short_name": "SharVin",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#2563EB",
+  "background_color": "#FAFAFA",
+  "icons": [{ "src": "/logo_icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

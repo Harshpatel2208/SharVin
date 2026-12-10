@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/dist
+**/build
+docs
+**/*.txt
+**/*.md
+**/.env
+**/.env.*
+server/node-compile-cache
+server/tsx-CodexSandboxOffline
+.security-backups
+**/*.dump
