@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.sharvin.b2b",
+      "sha256_cert_fingerprints": [
+        "8C:6A:77:01:4F:78:76:1E:8E:6E:6A:9C:46:27:BB:AE:34:09:59:6C:42:69:7D:70:27:70:00:74:B8:5D:C7:6B"
+      ]
+    }
+  }
+]

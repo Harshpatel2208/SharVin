@@ -1,0 +1,20 @@
+{
+  "packageId": "app.sharvin.b2b",
+  "host": "shar-vin.vercel.app",
+  "name": "SharVin B2B",
+  "launcherName": "SharVin",
+  "display": "standalone",
+  "themeColor": "#2563EB",
+  "navigationColor": "#0F172A",
+  "backgroundColor": "#FAFAFA",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://shar-vin.vercel.app/logo_icon.png",
+  "maskableIconUrl": "https://shar-vin.vercel.app/pwa-maskable-512.png",
+  "webManifestUrl": "https://shar-vin.vercel.app/manifest.webmanifest",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": { "path": "sharvin-upload.p12", "alias": "sharvin-upload" },
+  "appVersionCode": 1,
+  "appVersion": "1.0.0",
+  "fallbackType": "customtabs"
+}

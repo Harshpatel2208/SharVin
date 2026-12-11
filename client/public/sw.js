@@ -36,6 +36,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin || isPrivatePath(url.pathname)) return;
+  if (url.pathname === '/downloads/sharvin-android.apk') return;
   if (request.mode === 'navigate') {
     const online = fetch(request);
     event.waitUntil(online.then((response) => saveShell(response.clone())).catch(() => {}));

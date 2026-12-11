@@ -116,6 +116,13 @@ export const LandingPageView: FC = () => {
             >
               <Download aria-hidden="true" className="h-5 w-5" /> {t('Install SharVin')}
             </button>}
+            <a
+              href="/downloads/sharvin-android.apk"
+              download
+              className="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-white/10 px-7 text-base font-bold text-white ring-1 ring-white/30 backdrop-blur-sm transition hover:bg-white/20"
+            >
+              <Download aria-hidden="true" className="h-5 w-5" /> {t('Download App (APK)')}
+            </a>
           </div>
           <p className="mt-4 text-sm text-slate-300">
             {t('New to SharVin?')} <Link to="/signup" className="font-bold text-amber-200 hover:underline">{t('Create your business account')}</Link>
