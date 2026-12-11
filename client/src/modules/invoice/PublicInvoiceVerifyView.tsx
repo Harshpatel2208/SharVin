@@ -25,16 +25,26 @@ export const PublicInvoiceVerifyView: React.FC = () => {
   const verifyInvoice = async (id: string) => {
     setLoading(true);
     setError(null);
+    setVerificationResult(null);
     try {
       const res = await fetch(`/api/v1/invoices/verify/${encodeURIComponent(id)}`, { credentials: 'include' });
-      const data = await res.json();
+      if (res.status === 404) {
+        setError('Invoice not found');
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (!data) {
+        setError('Verification service unreachable.');
+        return;
+      }
       if (!res.ok && !data.data) {
-        setError(data.error || 'Verification service unreachable.');
+        const message = typeof data.error === 'string' ? data.error : data.error?.message;
+        setError(typeof message === 'string' && message.trim() ? message : 'Verification service unreachable.');
         return;
       }
       setVerificationResult(data.data || null);
-    } catch (err: any) {
-      setError(err.message || 'Verification service unreachable.');
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : 'Verification service unreachable.');
     } finally {
       setLoading(false);
     }
