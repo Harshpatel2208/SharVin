@@ -8,13 +8,13 @@
   "navigationColor": "#0F172A",
   "backgroundColor": "#FAFAFA",
   "enableNotifications": false,
-  "startUrl": "/",
+  "startUrl": "/?sharvin_android=1",
   "iconUrl": "https://shar-vin.vercel.app/logo_icon.png",
   "maskableIconUrl": "https://shar-vin.vercel.app/pwa-maskable-512.png",
   "webManifestUrl": "https://shar-vin.vercel.app/manifest.webmanifest",
   "splashScreenFadeOutDuration": 300,
   "signingKey": { "path": "sharvin-upload.p12", "alias": "sharvin-upload" },
-  "appVersionCode": 1,
-  "appVersion": "1.0.0",
+  "appVersionCode": 2,
+  "appVersion": "1.0.1",
   "fallbackType": "customtabs"
 }

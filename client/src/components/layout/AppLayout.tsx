@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { useRole } from '../../context/RoleContext';
 import { EARLY_ACCESS_UNLOCK_ALL } from '../../modules/subscriptions/UpgradeRequiredBanner';
+import { isSharVinAndroidApp } from '../../modules/public/androidApp';
 import { OwnerPinModal } from '../auth/OwnerPinModal';
 import { ModalBackdrop } from '../ui/DismissOnOutsideClick';
 import { CaGstr1ExportModal } from '../../modules/invoice/CaGstr1ExportModal';
@@ -96,7 +97,7 @@ export const AppLayout: React.FC = () => {
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [badges, setBadges] = useState<BadgeCounts>(emptyBadges);
   const [subscription, setSubscription] = useState<SubscriptionSummary>();
-  const billingAllowed = canViewBilling(user?.roleName) && role !== 'driver';
+  const billingAllowed = !isSharVinAndroidApp && canViewBilling(user?.roleName) && role !== 'driver';
   const location = useLocation();
   const canBill = role === 'retailer' && hasPermission('pos.sell');
   const canCart = user?.canBuy === true && hasPermission('orders.manage');

@@ -8,6 +8,7 @@ import { SessionExpiryWarning } from './components/auth/SessionExpiryWarning';
 import { AppErrorBoundary } from './components/ui/AppErrorBoundary';
 import { PageLoadingFallback } from './components/ui/PageLoadingFallback';
 import { canViewBilling } from './modules/subscriptions/types';
+import { isSharVinAndroidApp } from './modules/public/androidApp';
 
 // Lazy-loaded route views
 const LandingPageView = React.lazy(() =>
@@ -85,6 +86,7 @@ const SubscriptionBillingView = React.lazy(() =>
 
 function BillingRoute() {
   const { user } = useRole();
+  if (isSharVinAndroidApp) return <Navigate to="/" replace />;
   return canViewBilling(user?.roleName) ? (
     <SubscriptionBillingView />
   ) : (
