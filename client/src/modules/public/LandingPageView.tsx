@@ -2,6 +2,7 @@ import { useI18n } from '../../i18n/I18nContext';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { useEffect, useState, type FC } from 'react';
 import { consumeInstallPrompt } from './pwaInstall';
+import { isSharVinAndroidApp } from './androidApp';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -37,7 +38,29 @@ const features = [
   },
 ] as const;
 
-export const LandingPageView: FC = () => {
+function AndroidLandingPage() {
+  const { t } = useI18n();
+  return (
+    <main className="grid min-h-dvh place-items-center bg-slate-950 px-6 py-12 text-white">
+      <div className="w-full max-w-xs">
+        <img src={logoText} alt="SharVin" className="mx-auto mb-8 h-20 w-56 object-contain" />
+        <nav aria-label="Account" className="grid gap-3">
+          <Link to="/login" className="flex min-h-14 items-center justify-center rounded-xl bg-blue-600 px-4 font-bold hover:bg-blue-500">
+            {t('Sign in')}
+          </Link>
+          <Link to="/signup" className="flex min-h-14 items-center justify-center rounded-xl border border-slate-500 px-4 font-bold hover:bg-slate-800">
+            {t('Create an account')}
+          </Link>
+        </nav>
+      </div>
+    </main>
+  );
+}
+
+export const LandingPageView: FC = () =>
+  isSharVinAndroidApp ? <AndroidLandingPage /> : <WebsiteLandingPage />;
+
+function WebsiteLandingPage() {
   const { t } = useI18n();
   const [installed, setInstalled] = useState(() =>
     window.matchMedia('(display-mode: standalone)').matches ||
