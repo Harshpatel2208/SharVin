@@ -154,6 +154,13 @@ export const LandingPageView: FC = () => {
           <h2 id="install-title" tabIndex={-1} className="text-2xl font-black">{t('Install SharVin')}</h2>
           <p className="text-slate-200">{t('Android Chrome: Open the browser menu and choose Install app or Add to Home screen.')}</p>
           <p className="text-slate-200">{t('iPhone Safari: Tap Share, then Add to Home Screen, then Add.')}</p>
+          <a
+            href="/downloads/sharvin-android.apk"
+            download
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-700"
+          >
+            <Download aria-hidden="true" className="h-5 w-5" /> {t('Download App (APK)')}
+          </a>
         </div>
       </section>}
     </main>
