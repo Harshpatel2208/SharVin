@@ -46,7 +46,7 @@ export interface SignUpInput {
   phoneNumber: string;
 }
 
-type SignupResult = { status: 'ACTIVE' } | { status: 'PENDING_VERIFICATION'; email: string };
+type SignupResult = { status: 'ACTIVE' } | { status: 'PENDING_VERIFICATION'; email: string } | { status: 'PENDING_APPROVAL' };
 
 export interface BusinessProfile {
   userId: string;
@@ -73,7 +73,7 @@ interface RoleContextType {
   /** Adopts the user returned after the server issues the HttpOnly session cookie. */
   setSession: (user: AuthenticatedUser) => void;
   signup: (input: SignUpInput) => Promise<SignupResult>;
-  verifyEmail: (email: string, otp: string) => Promise<void>;
+  verifyEmail: (email: string, otp: string) => Promise<'ACTIVE' | 'PENDING_APPROVAL'>;
   resendVerificationOtp: (email: string) => Promise<void>;
   logout: () => Promise<void>;
   sessionExpiringSoon: boolean;
@@ -287,6 +287,10 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sessionStorage.setItem('sharvin_pending_verification_email', body.data.email);
       return { status: 'PENDING_VERIFICATION', email: body.data.email };
     }
+    if (res.status === 202 && body.success && body.data?.status === 'PENDING_APPROVAL') {
+      sessionStorage.removeItem('sharvin_pending_verification_email');
+      return { status: 'PENDING_APPROVAL' };
+    }
     throw new Error(responseError(body, 'Sign-up failed'));
   };
 
@@ -298,11 +302,16 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
       body: JSON.stringify({ email, otp }),
     });
     const body = await res.json();
+    if (res.ok && body.success && body.data?.status === 'PENDING_APPROVAL') {
+      sessionStorage.removeItem('sharvin_pending_verification_email');
+      return 'PENDING_APPROVAL' as const;
+    }
     if (!res.ok || !body.success || !body.data?.user) {
       throw new Error(responseError(body, 'Email verification failed'));
     }
     sessionStorage.removeItem('sharvin_pending_verification_email');
     setSession(body.data.user as AuthenticatedUser);
+    return 'ACTIVE' as const;
   };
 
   const resendVerificationOtp = async (email: string) => {

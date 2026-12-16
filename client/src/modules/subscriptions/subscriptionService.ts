@@ -1,4 +1,4 @@
-import { BillingMonths, CheckoutIntent, PaidPlanCode, Plan, PlanCode, SubscriptionSummary, UpgradeDetails } from './types';
+import { BillingMonths, CheckoutIntent, PaidPlanCode, Plan, PlanCode, SubscriptionOffer, SubscriptionSummary, UpgradeDetails } from './types';
 
 export const subscriptionChanged = 'sharvin:subscription-changed';
 
@@ -28,7 +28,7 @@ async function request<T>(path: string, signal?: AbortSignal, body?: object): Pr
 
 export const subscriptionService = {
   me: (signal?: AbortSignal) => request<SubscriptionSummary>('me', signal),
-  plans: (signal?: AbortSignal) => request<{ plans: Plan[]; recommendedPlan: PlanCode }>('plans', signal),
+  plans: (signal?: AbortSignal) => request<{ plans: Plan[]; recommendedPlan: PlanCode; offer: SubscriptionOffer | null }>('plans', signal),
   async selectBasic() {
     const summary = await request<SubscriptionSummary>('select-free-basic', undefined, {});
     window.dispatchEvent(new Event(subscriptionChanged));

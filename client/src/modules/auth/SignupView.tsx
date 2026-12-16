@@ -38,6 +38,7 @@ export const SignupView: React.FC = () => {
   const [verificationEmail, setVerificationEmail] = useState(() => sessionStorage.getItem('sharvin_pending_verification_email') || '');
   const [otp, setOtp] = useState('');
   const [cooldown, setCooldown] = useState(0);
+  const [approvalPending, setApprovalPending] = useState(false);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -81,6 +82,7 @@ export const SignupView: React.FC = () => {
         setVerificationEmail(result.email);
         setCooldown(60);
       }
+      if (result.status === 'PENDING_APPROVAL') setApprovalPending(true);
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : 'Unable to create your account. Please retry.';
       setError(message);
@@ -101,7 +103,7 @@ export const SignupView: React.FC = () => {
     setError('');
     setSubmitting(true);
     try {
-      await verifyEmail(verificationEmail, otp);
+      if (await verifyEmail(verificationEmail, otp) === 'PENDING_APPROVAL') setApprovalPending(true);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Invalid or expired code. Please try again.');
       setOtp('');
@@ -150,7 +152,11 @@ export const SignupView: React.FC = () => {
           <p className="mt-2 text-sm text-slate-500">{verificationEmail ? t("Enter the 6-digit code sent to {email}.", { email: verificationEmail }) : t('Set up your business workspace to get started.')}</p>
         </header>
 
-        {!verificationEmail ? <form className="mt-7 grid gap-4 sm:grid-cols-2" onSubmit={submit}>
+        {approvalPending ? <div role="status" className="mt-6 rounded-xl bg-blue-50 p-5 text-center text-blue-950">
+          <h2 className="text-xl font-bold">Account approval pending</h2>
+          <p className="mt-2">Your signup is complete. You can sign in after SharVin approves your account.</p>
+          <a href="/login" className="mt-4 inline-flex min-h-12 items-center rounded-xl bg-blue-700 px-5 font-bold text-white">Go to sign in</a>
+        </div> : !verificationEmail ? <form className="mt-7 grid gap-4 sm:grid-cols-2" onSubmit={submit}>
           <label className="text-sm font-semibold text-slate-700">
             {t('Owner Full Name')}
             <input required minLength={2} maxLength={120} autoComplete="name" value={form.fullName} onChange={(event) => update('fullName', event.target.value)} className={inputClass} />

@@ -33,20 +33,20 @@ export async function authenticate(req: AuthenticatedRequest, res: Response, nex
     const principalKind = decoded.principalKind || 'owner';
 
     if (principalKind === 'owner') {
-      const user = await prisma.user.findUnique({ where: { id: decoded.userId }, select: { id: true, userType: true, isActive: true, isEmailVerified: true, phoneNumber: true, email: true, businessName: true, ...tradeFields } });
-      if (!user || !user.isActive || !user.isEmailVerified || user.userType !== decoded.userType) {
+      const user = await prisma.user.findUnique({ where: { id: decoded.userId }, select: { id: true, userType: true, isActive: true, isEmailVerified: true, approvalStatus: true, phoneNumber: true, email: true, businessName: true, ...tradeFields } });
+      if (!user || !user.isActive || !user.isEmailVerified || user.approvalStatus !== 'APPROVED' || user.userType !== decoded.userType) {
         res.status(401).json({ success: false, data: null, error: 'Session is no longer active', code: 'SESSION_REVOKED' });
         return;
       }
       req.user = { ...decoded, userId: user.id, tenantId: user.id, principalId, principalKind, roleName: user.userType === 'driver' ? 'driver' : 'owner', permissions: user.userType === 'driver' ? [] : ['*'], userType: user.userType, phoneNumber: user.phoneNumber, email: user.email, businessName: user.businessName, ...tradeProfile(user) };
     } else if (principalKind === 'retailer_staff' || principalKind === 'wholesaler_staff') {
       const retailer = principalKind === 'retailer_staff';
-      const tenant = await prisma.user.findUnique({ where: { id: decoded.userId }, select: { id: true, userType: true, isActive: true, isEmailVerified: true, ...tradeFields } });
+      const tenant = await prisma.user.findUnique({ where: { id: decoded.userId }, select: { id: true, userType: true, isActive: true, isEmailVerified: true, approvalStatus: true, ...tradeFields } });
       const staff = retailer
         ? await prisma.retailerSubUser.findFirst({ where: { id: principalId, retailerId: decoded.userId, isActive: true }, include: { permissions: true } })
         : await prisma.wholesalerSubUser.findFirst({ where: { id: principalId, wholesalerId: decoded.userId, isActive: true }, include: { permissions: true } });
       const expectedType = retailer ? 'retailer' : 'wholesaler';
-      if (!tenant?.isActive || !tenant.isEmailVerified || tenant.userType !== expectedType || !staff) {
+      if (!tenant?.isActive || !tenant.isEmailVerified || tenant.approvalStatus !== 'APPROVED' || tenant.userType !== expectedType || !staff) {
         res.status(401).json({ success: false, data: null, error: 'Session is no longer active', code: 'SESSION_REVOKED' });
         return;
       }

@@ -16,6 +16,7 @@ import schemeRouter from '../modules/schemes/scheme.routes';
 import subscriptionRouter, { subscriptionWebhookRouter } from '../modules/subscriptions/subscription.routes';
 import { assertSimulatedPaymentAllowed } from '../modules/subscriptions/subscription.service';
 import { canonicalSubscriptionPayment, SubscriptionPayment } from '../modules/subscriptions/subscription.validation';
+import { approveFixtureSignup } from './approval-fixture';
 
 test('subscription trials, Basic quota and signed activation work through the live API', async () => {
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(process.env.DATABASE_URL ?? '').hostname), 'Use local PostgreSQL for this fixture.');
@@ -63,10 +64,11 @@ test('subscription trials, Basic quota and signed activation work through the li
       const body = await api('/auth/signup', undefined, {
         fullName: 'Subscription Fixture', businessName: 'Trial Fixture Shop', phoneNumber: phones[index],
         password: 'Fixture!1234', businessTier,
-      }, 201);
-      assert.equal(body.data.status, 'ACTIVE');
+      }, 202);
+      assert.equal(body.data.status, 'PENDING_APPROVAL');
       const { id } = await prisma.user.findUniqueOrThrow({ where: { phoneNumber: phones[index] } });
       tenantIds.push(id);
+      assert.equal(await approveFixtureSignup(phones[index]), id);
       const trial = await prisma.userSubscription.findUniqueOrThrow({ where: { userId: id }, include: { package: true } });
       assert.equal(trial.status, 'trial');
       assert.equal(trial.trialDaysRemaining, 60);

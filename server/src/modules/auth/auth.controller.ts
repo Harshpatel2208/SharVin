@@ -8,6 +8,7 @@ import { registerSchema, loginSchema, updateOwnerPinSchema, createSubAccountSche
 import { AuthenticatedRequest } from '../../types/auth.types';
 import { emailChangeRequestSchema, emailChangeVerifySchema } from './auth.validation';
 import { z } from 'zod';
+import { recordActivity } from '../admin/admin-operations';
 
 const languageSchema = z.object({ language: z.enum(indianLanguageCodes) });
 
@@ -101,11 +102,7 @@ export class AuthController {
         return;
       }
       const result = await AuthService.register(validation.data);
-      if (result.status === 'ACTIVE') {
-        res.status(201).json({ success: true, data: attachSessionCookie(res, result), error: null });
-      } else {
-        res.status(202).json({ success: true, data: result, error: null });
-      }
+      res.status(202).json({ success: true, data: result, error: null });
     } catch (error: any) {
       if (error instanceof AppError) return next(error);
       if (error?.code === 'P2002') {
@@ -128,7 +125,7 @@ export class AuthController {
     }
     try {
       const result = await AuthService.verifyEmail(parsed.data.email, parsed.data.otp);
-      res.status(200).json({ success: true, data: attachSessionCookie(res, result), error: null });
+      res.status(200).json({ success: true, data: result.status === 'ACTIVE' ? attachSessionCookie(res, result) : result, error: null });
     } catch (error) {
       next(error);
     }
@@ -236,6 +233,7 @@ export class AuthController {
       roleName: session.roleName,
       permissions: session.permissions,
     });
+    void recordActivity(session.tenantId);
     const sessionExpiresAt = writeSessionCookie(res, token);
     res.set('Cache-Control', 'no-store').json({ success: true, data: { sessionExpiresAt } });
   }

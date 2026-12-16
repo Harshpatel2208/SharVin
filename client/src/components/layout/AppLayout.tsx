@@ -17,6 +17,8 @@ import {
   CreditCard,
   FileSpreadsheet,
   Home,
+  Inbox,
+  LifeBuoy,
   LogOut,
   Menu,
   Package,
@@ -40,6 +42,9 @@ import { canViewBilling, SubscriptionSummary } from '../../modules/subscriptions
 import { NotificationToast } from '../../modules/notifications/NotificationToast';
 import { useNotificationRouteResolver } from '../../modules/notifications/useNotificationRouteResolver';
 import { SyncStatus } from '../../offline/SyncStatus';
+import { supportService } from '../../modules/support/supportService';
+import { SiteNotice } from '../../modules/public/SiteNotice';
+import { useSupportCopy } from '../../modules/support/supportCopy';
 import {
   ActivityItem,
   BadgeCounts,
@@ -87,6 +92,7 @@ function readCollapsed() {
 
 export const AppLayout: React.FC = () => {
   const { t } = useI18n();
+  const supportCopy = useSupportCopy();
   const { role, profile, user, logout, hasPermission, requiresCounterSecurity, retailerSubRole } = useRole();
   const notification = useNotificationRouteResolver(user?.id);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -97,6 +103,7 @@ export const AppLayout: React.FC = () => {
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [badges, setBadges] = useState<BadgeCounts>(emptyBadges);
   const [subscription, setSubscription] = useState<SubscriptionSummary>();
+  const [adminDestination, setAdminDestination] = useState<'workspace' | 'support' | null>(null);
   const billingAllowed = !isSharVinAndroidApp && canViewBilling(user?.roleName) && role !== 'driver';
   const location = useLocation();
   const canBill = role === 'retailer' && hasPermission('pos.sell');
@@ -104,6 +111,16 @@ export const AppLayout: React.FC = () => {
   const { total: cartCount } = useCartCounts(canCart ? user?.id : undefined);
   const cartActive = location.pathname === '/inventory' && new URLSearchParams(location.search).get('tab') === 'cart';
   const navigate = useNavigate();
+
+  useEffect(() => {
+    setAdminDestination(null);
+    if (user?.principalKind !== 'owner') return;
+    const controller = new AbortController();
+    void supportService.adminAccess(controller.signal).then(({ allowed, workspaceAllowed }) => {
+      if (!controller.signal.aborted) setAdminDestination(workspaceAllowed ? 'workspace' : allowed ? 'support' : null);
+    }).catch(() => { /* Admin access is unavailable while offline. */ });
+    return () => controller.abort();
+  }, [user?.id, user?.principalKind]);
 
   useEffect(() => {
     setSubscription(undefined);
@@ -294,6 +311,8 @@ export const AppLayout: React.FC = () => {
           </div>
 
           <div className="mr-2 hidden shrink-0 md:flex"><LanguageSwitcher /></div>
+          {adminDestination && <Link to={adminDestination === 'workspace' ? '/admin/users' : '/admin/support'} title="Admin workspace" aria-label="Admin workspace" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-blue-700 hover:bg-blue-50"><Inbox className="h-5 w-5" /></Link>}
+          <Link to="/help" state={{ from: location.pathname }} title={supportCopy.contact} aria-label={supportCopy.contact} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100"><LifeBuoy className="h-5 w-5" /></Link>
           {canBill && <Link to="/pos" aria-current={location.pathname === '/pos' ? 'page' : undefined}
             className={`mx-1 hidden min-h-10 items-center whitespace-nowrap rounded-lg px-3 font-semibold text-white lg:inline-flex ${location.pathname === '/pos' ? 'bg-blue-800' : 'bg-blue-600 hover:bg-blue-700'}`}>+ {t('New Bill')}</Link>}
           {canCart && <Link to="/inventory?tab=cart" aria-current={cartActive ? 'page' : undefined} aria-label={t('Cart') + (cartCount ? ' (' + cartCount + ')' : '')}
@@ -319,6 +338,7 @@ export const AppLayout: React.FC = () => {
               : t("{count} days left in your 60-day free trial — 0% Commission", { count: subscription?.daysRemaining ?? 0 })}</p>
             <Link to="/billing" className="inline-flex min-h-12 items-center rounded-lg bg-white px-3 text-blue-800 ring-1 ring-blue-200">{t('View Plans')}</Link>
           </aside>}
+          <SiteNotice />
           <Outlet />
         </div>
       </main>

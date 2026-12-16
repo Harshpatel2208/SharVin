@@ -10,6 +10,7 @@ import { errorHandler } from '../middleware/error.middleware';
 import authRoutes from '../modules/auth/auth.routes';
 import { inventoryRouter } from '../modules/inventory/inventory.routes';
 import { AuthService } from '../modules/auth/auth.service';
+import { approveFixtureSignup } from './approval-fixture';
 import posRoutes from '../modules/pos/pos.routes';
 import networkRoutes from '../modules/wholesaler/network.routes';
 import wholesalerRoutes from '../modules/wholesaler/wholesaler.routes';
@@ -74,14 +75,17 @@ test('language round-trips and scoped POS and supplier search match online and o
     const signup = async (tier: 'retailer' | 'wholesaler') => {
       const phone = String(randomInt(7_000_000_000, 10_000_000_000));
       const password = 'fixturePassword123';
-      const { data, cookie } = await call('/auth/signup', {
-        method: 'POST', expected: 201, body: { fullName: 'Language Fixture Owner', businessName: `Fixture ${randomUUID()}`,
+      const { data } = await call('/auth/signup', {
+        method: 'POST', expected: 202, body: { fullName: 'Language Fixture Owner', businessName: `Fixture ${randomUUID()}`,
           businessTier: tier, phoneNumber: phone, password },
       });
-      tenants.push(data.user.id);
-      assert.equal(data.user.preferredLanguage, 'en');
+      assert.equal(data.status, 'PENDING_APPROVAL');
+      const id = await approveFixtureSignup(phone); tenants.push(id);
+      const login = await call('/auth/login', { method: 'POST', body: { identifier: phone, password } });
+      const cookie = login.cookie;
+      assert.equal(login.data.user.preferredLanguage, 'en');
       assert.ok(cookie);
-      return { id: data.user.id as string, cookie, phone, password };
+      return { id, cookie, phone, password };
     };
     const buyer = await signup('retailer');
     const supplier = await signup('wholesaler');

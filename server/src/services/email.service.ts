@@ -12,6 +12,13 @@ export class BrevoRecipientRejectedError extends Error {
   }
 }
 
+export class SupportEmailRejectedError extends Error {
+  constructor() {
+    super('Email provider rejected the reply');
+    this.name = 'SupportEmailRejectedError';
+  }
+}
+
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -29,6 +36,26 @@ export class EmailService {
     requiredEnv('BREVO_API_KEY');
     requiredEnv('BREVO_SENDER_EMAIL');
     requiredEnv('BREVO_SENDER_NAME');
+  }
+
+  static async sendSupportReply(toEmail: string, name: string, subject: string, body: string): Promise<void> {
+    const apiKey = requiredEnv('BREVO_API_KEY');
+    const senderEmail = requiredEnv('BREVO_SENDER_EMAIL');
+    const senderName = requiredEnv('BREVO_SENDER_NAME');
+    const response = await fetch(BREVO_EMAIL_ENDPOINT, {
+      method: 'POST',
+      headers: { accept: 'application/json', 'api-key': apiKey, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sender: { name: senderName, email: senderEmail },
+        to: [{ email: toEmail, name }],
+        replyTo: { email: senderEmail, name: senderName },
+        subject,
+        textContent: body,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (response.status >= 400 && response.status < 500) throw new SupportEmailRejectedError();
+    if (!response.ok) throw new Error('Email provider response was inconclusive');
   }
 
   static async assertEmailDomainHasMx(toEmail: string): Promise<void> {

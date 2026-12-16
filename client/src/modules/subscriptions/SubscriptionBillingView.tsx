@@ -6,7 +6,7 @@ import { Check, ShieldCheck } from 'lucide-react';
 import { useRole } from '../../context/RoleContext';
 import { ModalBackdrop } from '../../components/ui/DismissOnOutsideClick';
 import { subscriptionChanged, subscriptionService } from './subscriptionService';
-import { BillingMonths, CheckoutIntent, Plan, PlanCode, SubscriptionSummary } from './types';
+import { BillingMonths, CheckoutIntent, Plan, PlanCode, SubscriptionOffer, SubscriptionSummary } from './types';
 
 const day = 86_400_000;
 const price = (value: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
@@ -33,7 +33,7 @@ export function SubscriptionBillingView() {
   const planLanguage = isLanguage(language) ? language : 'en';
   const { user, role } = useRole();
   const owner = user?.roleName === 'owner';
-  const [available, setAvailable] = useState<{ plans: Plan[]; recommendedPlan: PlanCode }>();
+  const [available, setAvailable] = useState<{ plans: Plan[]; recommendedPlan: PlanCode; offer: SubscriptionOffer | null }>();
   const [summary, setSummary] = useState<SubscriptionSummary>();
   const [cycle, setCycle] = useState<BillingMonths>(1);
   const [busy, setBusy] = useState<PlanCode>();
@@ -132,6 +132,9 @@ export function SubscriptionBillingView() {
       <button type="button" className={secondary} disabled={!!busy || !summary} onClick={() => void refresh()}>{t('Refresh Plan Status')}</button>
     </section>}
     {available && <section className="space-y-4">
+      {available.offer && <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 font-semibold text-emerald-900">
+        {available.offer.percent}% subscription discount · {available.offer.kind === 'LIFETIME' ? 'Lifetime offer' : 'Next successful paid checkout'}
+      </p>}
       <fieldset className="space-y-2">
         <legend className="mb-2 text-xl font-bold">{t('Billing Cycle')}</legend>
         <div className="flex flex-wrap gap-2">
@@ -150,6 +153,9 @@ export function SubscriptionBillingView() {
             {plan.packageCode === available.recommendedPlan && <p className="font-semibold text-blue-800">{t('Recommended for your business')}</p>}
             <p><strong className="text-3xl">{price(plan.priceMonthly)}</strong> / month</p>
             {paid && cycle > 1 && <p className="text-slate-700">{price(plan.priceMonthly * cycle * (cycle === 12 ? 0.9 : 1))} per billing cycle</p>}
+            {paid && plan.available && available.offer && <p className="font-bold text-emerald-800">
+              {price(Math.round(plan.priceMonthly * cycle * (cycle === 12 ? 0.9 : 1) * (100 - available.offer.percent)) / 100)} after offer for this cycle
+            </p>}
             <p>{plan.description[planLanguage] ?? plan.description.en}</p>
             <ul className="space-y-2">{features(plan).map((feature) => <li key={feature} className="flex items-start gap-2">
               <Check className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" /> {feature}
