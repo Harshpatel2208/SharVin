@@ -125,23 +125,39 @@ export class EmailService {
   </div>
 </body></html>`;
 
-    const response = await fetch(BREVO_EMAIL_ENDPOINT, {
-      method: 'POST',
-      headers: { 'accept': 'application/json', 'api-key': apiKey, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        sender: { name: senderName, email: senderEmail },
-        to: [{ email: toEmail, name: fullName }],
-        subject: 'Your SharVin email verification code',
-        htmlContent,
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
+    let response: globalThis.Response;
+    try {
+      response = await fetch(BREVO_EMAIL_ENDPOINT, {
+        method: 'POST',
+        headers: { 'accept': 'application/json', 'api-key': apiKey, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          sender: { name: senderName, email: senderEmail },
+          to: [{ email: toEmail, name: fullName }],
+          subject: 'Your SharVin email verification code',
+          htmlContent,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch (error) {
+      console.warn('[Brevo] Verification email failed', {
+        reason: error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'network',
+      });
+      throw new Error('Brevo email delivery failed due to a network error');
+    }
     if (!response.ok) {
       const payload = await response.json().catch(() => null) as { code?: string; message?: string; [key: string]: unknown } | null;
       const providerMessage = JSON.stringify(payload || '').toLowerCase();
-      const recipientRejected = response.status === 400 && (
-        /recipient|email address|email.*invalid|invalid.*email|not a valid email|valid email address/.test(providerMessage)
-      );
+      const senderRejected = /\bsender\b|\bfrom\b/.test(providerMessage);
+      const recipientRejected = response.status === 400 && !senderRejected &&
+        /\brecipient(?:s)?\b|["']to["']|\bto field\b/.test(providerMessage) &&
+        /invalid|not valid|not a valid|valid email|reject/.test(providerMessage);
+      const reason = response.status === 401 ? 'authentication'
+        : response.status === 403 ? 'permission_or_ip'
+        : response.status === 429 ? 'rate_limit'
+        : senderRejected ? 'sender'
+        : recipientRejected ? 'recipient' : 'provider_rejected';
+      // Keep credentials, recipient addresses and verification codes out of logs.
+      console.warn('[Brevo] Verification email failed', { status: response.status, reason });
       if (recipientRejected) throw new BrevoRecipientRejectedError();
       // Avoid returning Brevo response details or recipient data to clients.
       throw new Error(`Brevo email delivery failed with status ${response.status}`);
