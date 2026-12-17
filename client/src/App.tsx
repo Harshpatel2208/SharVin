@@ -184,6 +184,7 @@ export default function App() {
                 <Route path="/" element={<PublicHomeRoute />} />
                 <Route path="/login" element={<LoginView />} />
                 <Route path="/signup" element={<SignupView />} />
+                <Route path="/verify-email" element={<SignupView verificationOnly />} />
                 <Route path="/contact" element={<ContactSharVinView />} />
                 <Route path="/updates" element={<ReleaseNotesView />} />
                 <Route path="/verify/invoice/:invoiceId" element={<PublicInvoiceVerifyView />} />

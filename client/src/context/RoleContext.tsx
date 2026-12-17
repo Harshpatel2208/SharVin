@@ -69,7 +69,7 @@ interface RoleContextType {
   profile: BusinessProfile;
   permissions: string[];
   hasPermission: (permission: string) => boolean;
-  login: (identifier: string, password: string) => Promise<void>;
+  login: (identifier: string, password: string) => Promise<{ status: 'ACTIVE' } | { status: 'PENDING_VERIFICATION'; deliveryFailed: boolean }>;
   /** Adopts the user returned after the server issues the HttpOnly session cookie. */
   setSession: (user: AuthenticatedUser) => void;
   signup: (input: SignUpInput) => Promise<SignupResult>;
@@ -256,8 +256,14 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
       body: JSON.stringify({ identifier, password }),
     });
     const body = await res.json();
+    if (res.ok && body.success && body.data?.status === 'PENDING_VERIFICATION' && typeof body.data.email === 'string') {
+      sessionStorage.setItem('sharvin_pending_verification_email', body.data.email);
+      return { status: 'PENDING_VERIFICATION' as const, deliveryFailed: Boolean(body.data.deliveryFailed) };
+    }
     if (!res.ok || !body.success || !body.data?.user) throw new Error(responseError(body, 'Sign in failed'));
+    sessionStorage.removeItem('sharvin_pending_verification_email');
     setSession(body.data.user as AuthenticatedUser);
+    return { status: 'ACTIVE' as const };
   };
 
   const setSession = (nextUser: AuthenticatedUser) => {

@@ -2,7 +2,7 @@ import type { TranslationKey } from '../../i18n/types';
 import { useI18n } from '../../i18n/I18nContext';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import React, { useEffect, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { ArrowRight, Building2, Check, Eye, EyeOff, Store, X } from 'lucide-react';
 import { BusinessTier, SignUpInput, useRole } from '../../context/RoleContext';
 
@@ -24,8 +24,10 @@ const tierOptions: { value: BusinessTier; label: TranslationKey }[] = [
   { value: 'factory', label: 'Factory / Brand' },
 ];
 
-export const SignupView: React.FC = () => {
+export const SignupView: React.FC<{ verificationOnly?: boolean }> = ({ verificationOnly = false }) => {
   const { t } = useI18n();
+  const location = useLocation();
+  const deliveryFailed = verificationOnly && Boolean((location.state as { deliveryFailed?: boolean } | null)?.deliveryFailed);
   const { isAuthenticated, user, signup, verifyEmail, resendVerificationOtp } = useRole();
   const [form, setForm] = useState(initialForm);
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -33,11 +35,11 @@ export const SignupView: React.FC = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [showPasswordGuidance, setShowPasswordGuidance] = useState(false);
   const [passwordTouched, setPasswordTouched] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => deliveryFailed ? 'We could not send the verification email. Please try again shortly.' : '');
   const [submitting, setSubmitting] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState(() => sessionStorage.getItem('sharvin_pending_verification_email') || '');
   const [otp, setOtp] = useState('');
-  const [cooldown, setCooldown] = useState(0);
+  const [cooldown, setCooldown] = useState(() => verificationOnly && !deliveryFailed ? 60 : 0);
   const [approvalPending, setApprovalPending] = useState(false);
 
   useEffect(() => {
@@ -47,6 +49,7 @@ export const SignupView: React.FC = () => {
   }, [cooldown]);
 
   if (isAuthenticated) return <Navigate to={user?.userType === 'wholesaler' ? '/wholesaler/orders' : '/pos'} replace />;
+  if (verificationOnly && !verificationEmail) return <Navigate to="/login" replace />;
 
   const update = <K extends keyof SignupForm>(key: K, value: SignupForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -122,7 +125,7 @@ export const SignupView: React.FC = () => {
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : 'Unable to resend the code right now.';
       setError(message);
-      if (message.includes('could not deliver to this email address')) {
+      if (!verificationOnly && message.includes('could not deliver to this email address')) {
         setVerificationEmail('');
         sessionStorage.removeItem('sharvin_pending_verification_email');
       }
@@ -255,7 +258,7 @@ export const SignupView: React.FC = () => {
           <div className="text-center text-sm text-slate-500">
             {cooldown > 0 ? <span>{t("Resend code in {seconds}s", { seconds: cooldown })}</span> : <button type="button" onClick={() => void resend()} disabled={submitting} className="font-bold text-blue-700 hover:text-blue-800 disabled:opacity-50">{t('Resend code')}</button>}
           </div>
-          <button type="button" onClick={() => { setVerificationEmail(''); setOtp(''); setError(''); sessionStorage.removeItem('sharvin_pending_verification_email'); }} className="block w-full text-center text-xs font-semibold text-slate-500 hover:text-slate-700">{t('Use a different email')}</button>
+          {verificationOnly ? <Link to="/login" replace onClick={() => sessionStorage.removeItem('sharvin_pending_verification_email')} className="block text-center text-xs font-semibold text-slate-500 hover:text-slate-700">{t('Sign in')}</Link> : <button type="button" onClick={() => { setVerificationEmail(''); setOtp(''); setError(''); sessionStorage.removeItem('sharvin_pending_verification_email'); }} className="block w-full text-center text-xs font-semibold text-slate-500 hover:text-slate-700">{t('Use a different email')}</button>}
         </form>}
         {!verificationEmail && <p className="mt-6 text-center text-sm text-slate-500">{t('Already have an account?')} <Link to="/login" className="font-bold text-blue-700 hover:text-blue-800">{t('Sign in')}</Link></p>}
       </section>

@@ -1,7 +1,7 @@
 import { useI18n } from '../../i18n/I18nContext';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import React, { useState } from 'react';
-import { Link, Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Building2, Eye, EyeOff, LockKeyhole, Store } from 'lucide-react';
 import { useRole } from '../../context/RoleContext';
 const DevQuickLogin = import.meta.env.DEV ? React.lazy(() =>
@@ -12,6 +12,7 @@ export const LoginView: React.FC = () => {
   const { t } = useI18n();
   const { isAuthenticated, login, role, hasPermission, user } = useRole();
   const location = useLocation();
+  const navigate = useNavigate();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -29,7 +30,10 @@ export const LoginView: React.FC = () => {
     setError('');
     setSubmitting(true);
     try {
-      await login(identifier.trim(), password);
+      const result = await login(identifier.trim(), password);
+      if (result.status === 'PENDING_VERIFICATION') {
+        navigate('/verify-email', { replace: true, state: { deliveryFailed: result.deliveryFailed } });
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Unable to sign in. Check your credentials.');
     } finally {

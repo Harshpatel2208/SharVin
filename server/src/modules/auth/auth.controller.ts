@@ -162,6 +162,10 @@ export class AuthController {
       }
 
       const result = await AuthService.login(validation.data);
+      if ('status' in result && result.status === 'PENDING_VERIFICATION') {
+        res.status(200).json({ success: true, data: result, error: null });
+        return;
+      }
       res.status(200).json({
         success: true,
         data: await attachSessionCookie(res, result),
@@ -399,4 +403,3 @@ export class AuthController {
     }
   }
 }
-

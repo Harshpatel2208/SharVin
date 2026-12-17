@@ -337,7 +337,7 @@ export class AuthService {
   static async verifyEmail(emailInput: string, otp: string) {
     const email = emailInput.trim().toLowerCase();
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!user || user.isEmailVerified || !user.verificationOtp || !user.verificationOtpExpiresAt) {
+    if (!user || !user.isActive || user.isEmailVerified || !user.verificationOtp || !user.verificationOtpExpiresAt) {
       throw new AppError(AppErrorCode.BAD_REQUEST, 'Invalid or expired verification code', 400);
     }
 
@@ -372,6 +372,7 @@ export class AuthService {
     const verified = await prisma.user.updateMany({
       where: {
         id: user.id,
+        isActive: true,
         isEmailVerified: false,
         verificationOtp: user.verificationOtp,
         verificationOtpExpiresAt: { gt: now },
@@ -395,7 +396,7 @@ export class AuthService {
     const genericMessage = 'If an unverified account exists for this email, a verification code has been sent.';
     const email = emailInput.trim().toLowerCase();
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!user || user.isEmailVerified) return { message: genericMessage };
+    if (!user || !user.isActive || user.isEmailVerified) return { message: genericMessage };
     await EmailService.assertEmailDomainHasMx(email);
 
     const now = new Date();
@@ -425,7 +426,10 @@ export class AuthService {
       await EmailService.sendVerificationOtpEmail(email, user.fullName, user.businessName || '', user.userType, otp);
     } catch (error) {
       if (error instanceof BrevoRecipientRejectedError) {
-        await prisma.user.deleteMany({ where: { id: user.id, isEmailVerified: false, verificationOtp } });
+        await prisma.user.updateMany({
+          where: { id: user.id, isEmailVerified: false, verificationOtp },
+          data: { verificationOtp: null, verificationOtpExpiresAt: null, verificationOtpLastSentAt: null, verificationOtpAttempts: 0 },
+        });
         throw new AppError(AppErrorCode.BAD_REQUEST, 'We could not deliver to this email address. Please check it or use another address.', 400);
       }
       await prisma.user.updateMany({
@@ -588,7 +592,17 @@ export class AuthService {
     if (owners[0]) {
       tenantUser = owners[0];
       if (!tenantUser.isActive) throw new AppError(AppErrorCode.UNAUTHORIZED, 'Invalid credentials', 401);
-      if (!tenantUser.isEmailVerified) throw new AppError(AppErrorCode.FORBIDDEN, 'Verify your email before signing in', 403);
+      if (!tenantUser.isEmailVerified) {
+        if (!tenantUser.email) throw new AppError(AppErrorCode.FORBIDDEN, 'Contact SharVin support to verify your email', 403);
+        let deliveryFailed = false;
+        try {
+          await this.resendVerificationOtp(tenantUser.email);
+        } catch (error) {
+          if (!(error instanceof AppError) || ![400, 503].includes(error.statusCode)) throw error;
+          deliveryFailed = true;
+        }
+        return { status: 'PENDING_VERIFICATION' as const, email: tenantUser.email, deliveryFailed };
+      }
       if (tenantUser.approvalStatus !== 'APPROVED') throw new AppError(AppErrorCode.FORBIDDEN,
         tenantUser.approvalStatus === 'REJECTED' ? 'Your account was not approved. Contact SharVin support.' : 'Account approval is pending. Please try again after approval.', 403);
       principalId = tenantUser.id;
@@ -906,4 +920,3 @@ export class AuthService {
     return { ...created, ...(temporaryPassword ? { temporaryPassword } : {}) };
   }
 }
-
