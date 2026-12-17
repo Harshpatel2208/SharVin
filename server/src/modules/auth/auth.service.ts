@@ -15,7 +15,7 @@ import { BrevoRecipientRejectedError, EmailService } from '../../services/email.
 import { toSafeTenantProfile, tradeCapabilities, tradeProfile } from './auth-response';
 import { isDevAuthEnabled } from './auth-dev';
 import { accounts as demoAccounts } from '../../scripts/demo-ecosystem-manifest';
-import { recordActivity } from '../admin/admin-operations';
+import { enqueueAdminSignup, recordActivity } from '../admin/admin-operations';
 
 export const SESSION_IDLE_TTL_SECONDS = 72 * 60 * 60;
 const EMAIL_OTP_TTL_MS = 10 * 60 * 1000;
@@ -240,7 +240,7 @@ export class AuthService {
   }
 
   static generateToken(payload: JwtAuthPayload): string {
-    return jwt.sign(payload, getJwtSecret(), { expiresIn: SESSION_IDLE_TTL_SECONDS, issuer: 'sharvin-api', audience: 'sharvin-clients' });
+    return jwt.sign(payload, getJwtSecret(), { expiresIn: SESSION_IDLE_TTL_SECONDS, issuer: 'sharvin-api', audience: 'sharvin-clients', jwtid: randomBytes(16).toString('hex') });
   }
 
   static async register(input: RegisterInput) {
@@ -307,7 +307,7 @@ export class AuthService {
         include: { wholesalerProfile: true, retailerProfile: true },
       });
       await tx.userSubscription.create({ data: { userId: created.id, ...SubscriptionService.trialData(packageId, now) } });
-      await tx.adminMailOutbox.create({ data: { userId: created.id } });
+      await enqueueAdminSignup(tx, created);
       return created;
     });
 

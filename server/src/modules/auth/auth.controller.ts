@@ -8,7 +8,7 @@ import { registerSchema, loginSchema, updateOwnerPinSchema, createSubAccountSche
 import { AuthenticatedRequest } from '../../types/auth.types';
 import { emailChangeRequestSchema, emailChangeVerifySchema } from './auth.validation';
 import { z } from 'zod';
-import { recordActivity } from '../admin/admin-operations';
+import { endAdminSession, recordActivity, trackAdminSession } from '../admin/admin-operations';
 
 const languageSchema = z.object({ language: z.enum(indianLanguageCodes) });
 
@@ -28,8 +28,9 @@ function writeSessionCookie(res: Response, token: string) {
   return typeof claims === 'object' && claims?.exp ? claims.exp * 1000 : null;
 }
 
-const attachSessionCookie = <T extends { token: string; user: object }>(res: Response, result: T) => {
+const attachSessionCookie = async <T extends { token: string; user: object }>(res: Response, result: T) => {
   const { token, ...safeResult } = result;
+  await trackAdminSession(token);
   const sessionExpiresAt = writeSessionCookie(res, token);
   return { ...safeResult, user: { ...result.user, sessionExpiresAt } };
 };
@@ -59,9 +60,12 @@ export class AuthController {
     } catch (error) { next(error); }
   }
 
-  static logout(_req: AuthenticatedRequest, res: Response): void {
+  static async logout(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     res.clearCookie('token', sessionCookieOptions());
-    res.sendStatus(204);
+    try {
+      if (typeof req.cookies?.token === 'string') await endAdminSession(req.cookies.token);
+      res.sendStatus(204);
+    } catch (error) { next(error); }
   }
 
   static async getProfile(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
@@ -125,7 +129,7 @@ export class AuthController {
     }
     try {
       const result = await AuthService.verifyEmail(parsed.data.email, parsed.data.otp);
-      res.status(200).json({ success: true, data: result.status === 'ACTIVE' ? attachSessionCookie(res, result) : result, error: null });
+      res.status(200).json({ success: true, data: result.status === 'ACTIVE' ? await attachSessionCookie(res, result) : result, error: null });
     } catch (error) {
       next(error);
     }
@@ -160,7 +164,7 @@ export class AuthController {
       const result = await AuthService.login(validation.data);
       res.status(200).json({
         success: true,
-        data: attachSessionCookie(res, result),
+        data: await attachSessionCookie(res, result),
         error: null,
       });
     } catch (error: any) {
@@ -198,7 +202,7 @@ export class AuthController {
         return;
       }
       const result = await AuthService.issueDevSession(userId);
-      res.status(200).json({ success: true, data: attachSessionCookie(res, result), error: null });
+      res.status(200).json({ success: true, data: await attachSessionCookie(res, result), error: null });
     } catch (error) {
       next(error);
     }
@@ -212,13 +216,13 @@ export class AuthController {
         return;
       }
       const result = await AuthService.devVerifyAccount(userId);
-      res.status(200).json({ success: true, data: attachSessionCookie(res, result), error: null });
+      res.status(200).json({ success: true, data: await attachSessionCookie(res, result), error: null });
     } catch (error) {
       next(error);
     }
   }
 
-  static renewSession(req: AuthenticatedRequest, res: Response): void {
+  static async renewSession(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     const session = req.user!;
     if (typeof req.cookies?.token !== 'string' || !req.cookies.token) {
       res.status(401).json({ success: false, error: 'Browser session required' });
@@ -234,8 +238,11 @@ export class AuthController {
       permissions: session.permissions,
     });
     void recordActivity(session.tenantId);
-    const sessionExpiresAt = writeSessionCookie(res, token);
-    res.set('Cache-Control', 'no-store').json({ success: true, data: { sessionExpiresAt } });
+    try {
+      await trackAdminSession(token, req.cookies.token);
+      const sessionExpiresAt = writeSessionCookie(res, token);
+      res.set('Cache-Control', 'no-store').json({ success: true, data: { sessionExpiresAt } });
+    } catch (error) { next(error); }
   }
 
   static async getMe(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {

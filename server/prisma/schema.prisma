@@ -2112,10 +2112,12 @@ model AdminMailOutbox {
   nextAttemptAt DateTime  @default(now()) @map("next_attempt_at")
   leaseUntil    DateTime? @map("lease_until")
   sentAt        DateTime? @map("sent_at")
+  pendingRecipients Json? @map("pending_recipients")
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@index([sentAt, nextAttemptAt])
   @@map("admin_mail_outbox")
 }
+
 
 model AdminSiteContent {
   key       String   @id

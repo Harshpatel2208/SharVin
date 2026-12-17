@@ -39,7 +39,7 @@ async function pass(number) {
   target.searchParams.set('schema', schema);
   const env = { ...process.env, DATABASE_URL: target.toString(), NODE_ENV: 'test',
     TEMP: cache, TMP: cache, LOCALAPPDATA: cache, APPDATA: cache,
-    RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '', ADMIN_NOTIFICATION_EMAIL: '', BREVO_API_KEY: '',
+    RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '', ADMIN_NOTIFICATION_EMAIL: '', ADMIN_NOTIFICATION_EMAILS: '', BREVO_API_KEY: '',
     SENTRY_DSN: '', OPENAI_API_KEY: '', GEMINI_API_KEY: '' };
   const isolated = new PrismaClient({ datasources: { db: { url: target.toString() } }, log: [] });
   let created = false;
