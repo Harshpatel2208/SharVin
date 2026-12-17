@@ -5,6 +5,7 @@ import { AppError, AppErrorCode } from '../../utils/app-error';
 import { tradeProfile } from '../auth/auth-response';
 import { canonicalSubscriptionPayment, CheckoutInput, readRazorpayNotes, razorpaySubscriptionCharge,
   razorpayWebhookSchema, SubscriptionPayment, webhookSchema } from './subscription.validation';
+import { activeOffer, prepareOfferQuote } from './subscription-offers';
 
 const DAY = 86_400_000;
 const TRIAL_DAYS = 60;
@@ -146,12 +147,13 @@ export class SubscriptionService {
   }
 
   static async plans(tenantId: string) {
-    const [tenant] = await Promise.all([loadTenant(prisma, tenantId), this.ensureDefaultPackages()]);
+    const [tenant, , offer] = await Promise.all([loadTenant(prisma, tenantId), this.ensureDefaultPackages(), activeOffer(prisma, tenantId)]);
     return {
       plans: Object.entries(planDefinitions).map(([packageCode, definition]) => ({
         ...definition, packageCode, available: packageCode === pro ? tenant.canSell : tenant.businessTier === 'retailer' && !tenant.canSell,
       })),
       recommendedPlan: tenant.canSell ? pro : full,
+      offer: offer ? { kind: offer.kind, percent: offer.percent, expiresAt: offer.expiresAt } : null,
     };
   }
 
@@ -223,16 +225,32 @@ export class SubscriptionService {
     if (input.simulatePayment) assertSimulatedPaymentAllowed();
     const [tenant] = await Promise.all([loadTenant(prisma, tenantId), this.ensureDefaultPackages()]);
     checkPaidPlan(tenant, input.packageCode);
-    const checkoutOrderId = randomUUID();
-    const amountInr = planAmount(input.packageCode, input.billingMonths).toNumber();
+    const baseAmount = planAmount(input.packageCode, input.billingMonths);
+    if (!input.simulatePayment && (!process.env.RAZORPAY_KEY_ID?.trim() || !process.env.RAZORPAY_KEY_SECRET?.trim())) {
+      const offer = await activeOffer(prisma, tenantId);
+      if (!offer || offer.percent !== 100) return { checkoutOrderId: randomUUID(), packageCode: input.packageCode,
+        billingMonths: input.billingMonths, amountInr: baseAmount.mul(100 - (offer?.percent ?? 0)).div(100).toDecimalPlaces(2).toNumber(),
+        currency: 'INR' as const, paymentStatus: 'pending' as const };
+    }
+    const quote = await prepareOfferQuote(tenantId, input.packageCode, input.billingMonths, baseAmount);
+    const checkoutOrderId = quote?.id ?? randomUUID();
+    const amountInr = quote?.amount.toNumber() ?? baseAmount.toNumber();
+    if (quote && amountInr === 0) {
+      await this.activatePaidSubscription({ ...input, tenantId, eventId: `offer:${quote.id}`,
+        paymentReference: `offer:${quote.id}`, amountPaid: 0 }, 'offer', false, quote.id);
+      return { activated: true as const, subscription: await this.getSubscriptionSummary(tenantId) };
+    }
     if (input.simulatePayment) {
       await this.activatePaidSubscription({
         ...input, tenantId, eventId: `simulation:${checkoutOrderId}`, paymentReference: `simulation:${checkoutOrderId}`, amountPaid: amountInr,
-      }, 'simulation');
+      }, 'simulation', false, quote?.id);
       return { activated: true as const, subscription: await this.getSubscriptionSummary(tenantId) };
     }
     const intent = { checkoutOrderId, packageCode: input.packageCode, billingMonths: input.billingMonths,
       amountInr, currency: 'INR' as const, paymentStatus: 'pending' as const };
+    if (quote?.paymentUrl && quote.paymentLinkId) {
+      return { ...intent, provider: 'razorpay' as const, paymentLinkId: quote.paymentLinkId, paymentUrl: quote.paymentUrl };
+    }
     const keyId = process.env.RAZORPAY_KEY_ID?.trim();
     const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
     if (!keyId || !keySecret) return intent;
@@ -249,12 +267,13 @@ export class SubscriptionService {
           Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}` },
         body: JSON.stringify({
           amount: Math.round(amountInr * 100), currency: 'INR', accept_partial: false,
+          ...(quote && { expire_by: Math.floor(quote.expiresAt.getTime() / 1000) }),
           reference_id: checkoutOrderId,
           description: `SharVin ${planDefinitions[input.packageCode].displayName.en} (${input.billingMonths} mo) — 0% Commission`,
           customer: { name: tenant.fullName, contact: tenant.phoneNumber ? `+91${tenant.phoneNumber}` : undefined,
             email: tenant.email || undefined },
           notes: { tenantId, packageCode: input.packageCode, billingMonths: String(input.billingMonths),
-            expectedAmountInr: String(amountInr) },
+            expectedAmountInr: String(amountInr), ...(quote && { quoteId: quote.id }) },
           callback_url: callback.toString(), callback_method: 'get',
         }),
       });
@@ -270,6 +289,7 @@ export class SubscriptionService {
           !(url.hostname === 'rzp.io' || url.hostname === 'razorpay.com' || url.hostname.endsWith('.razorpay.com'))) {
         throw new Error('Invalid payment link origin');
       }
+      if (quote) await prisma.subscriptionCheckoutQuote.update({ where: { id: quote.id }, data: { paymentUrl: url.href, paymentLinkId: result.id } });
       return { ...intent, provider: 'razorpay' as const, paymentLinkId: result.id, paymentUrl: url.href };
     } catch {
       throw new AppError(AppErrorCode.INTERNAL_SERVER_ERROR, 'Could not create a Razorpay payment link. Please try again.', 502);
@@ -314,13 +334,13 @@ export class SubscriptionService {
       packageCode: notes.data.packageCode, billingMonths: Number(notes.data.billingMonths ?? 1), amountPaid: payment.amount / 100,
     });
     if (!normalized.success) throw invalid();
-    if (!planAmount(normalized.data.packageCode, normalized.data.billingMonths).eq(normalized.data.amountPaid)) {
+    if (!notes.data.quoteId && !planAmount(normalized.data.packageCode, normalized.data.billingMonths).eq(normalized.data.amountPaid)) {
       throw new AppError(AppErrorCode.BAD_REQUEST, 'Payment amount does not match the plan price', 400);
     }
-    return this.activatePaidSubscription(normalized.data, 'webhook', true);
+    return this.activatePaidSubscription(normalized.data, 'webhook', true, notes.data.quoteId);
   }
 
-  private static async activatePaidSubscription(payment: SubscriptionPayment, source: 'webhook' | 'simulation', razorpay = false) {
+  private static async activatePaidSubscription(payment: SubscriptionPayment, source: 'webhook' | 'simulation' | 'offer', razorpay = false, quoteId?: string) {
     if (source === 'simulation') assertSimulatedPaymentAllowed();
     const packageId = (await this.ensureDefaultPackages()).get(payment.packageCode)!;
     const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -342,15 +362,31 @@ export class SubscriptionService {
       }
       const tenant = await loadTenant(tx, payment.tenantId);
       checkPaidPlan(tenant, payment.packageCode);
-      const amount = planAmount(payment.packageCode, payment.billingMonths);
+      const baseAmount = planAmount(payment.packageCode, payment.billingMonths);
+      const quote = quoteId ? await tx.subscriptionCheckoutQuote.findUnique({ where: { id: quoteId }, include: { offer: true } }) : null;
+      if (quoteId && (!quote || quote.userId !== payment.tenantId || quote.packageCode !== payment.packageCode ||
+          quote.billingMonths !== payment.billingMonths || quote.consumedAt || quote.releasedAt)) {
+        throw new AppError(AppErrorCode.CONFLICT, 'The subscription quote is invalid or already used', 409);
+      }
+      const amount = quote?.amount ?? baseAmount;
       if (!amount.eq(payment.amountPaid)) throw new AppError(AppErrorCode.BAD_REQUEST, 'Payment amount does not match the plan price', 400);
       const now = new Date();
+      if (quote) {
+        if (quote.offer.kind === 'NEXT_BILL') {
+          const redeemed = await tx.adminSubscriptionOffer.updateMany({ where: { id: quote.offerId, redeemedAt: null }, data: { redeemedAt: now } });
+          if (!redeemed.count) throw new AppError(AppErrorCode.CONFLICT, 'This offer was already used', 409);
+        }
+        await tx.subscriptionCheckoutQuote.update({ where: { id: quote.id }, data: { consumedAt: now, paymentReference: payment.paymentReference } });
+      }
       const prior = await tx.userSubscription.findUnique({ where: { userId: payment.tenantId } });
       const base = Math.max(now.getTime(), prior?.expiresAt?.getTime() ?? 0);
       const expiresAt = new Date(base + payment.billingMonths * 30 * DAY);
       const data = { packageId, status: 'active' as const, isTrial: false, trialDaysRemaining: 0,
         expiresAt, nextBillingDate: expiresAt, amountPaid: amount, lastPaymentDate: now };
       await tx.userSubscription.upsert({ where: { userId: payment.tenantId }, create: { userId: payment.tenantId, ...data }, update: data });
+      await tx.subscriptionPaymentRecord.create({ data: { userId: payment.tenantId, packageCode: payment.packageCode,
+        billingMonths: payment.billingMonths, amount, baseAmount: quote?.baseAmount ?? baseAmount,
+        paymentReference: payment.paymentReference, source } });
       await tx.featureUsageLog.createMany({ data: [eventKey, referenceKey, fingerprint].map((featureCode) => ({ userId: payment.tenantId, featureCode })) });
       return { duplicate: false };
     });

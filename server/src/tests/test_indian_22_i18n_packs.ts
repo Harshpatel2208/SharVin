@@ -15,6 +15,7 @@ import authRoutes from '../modules/auth/auth.routes';
 import { createI18nRouter } from '../modules/i18n/i18n.routes';
 import { I18nPackService } from '../modules/i18n/i18n.service';
 import { createTranslator, type Translator } from '../modules/i18n/translation-providers';
+import { approveFixtureSignup } from './approval-fixture';
 
 test('the Indian language API whitelists, batches, protects, and persists packs and account preferences', async () => {
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(process.env.DATABASE_URL ?? '').hostname),
@@ -90,15 +91,18 @@ test('the Indian language API whitelists, batches, protects, and persists packs 
     assert.equal((await call('/i18n/packs/mr')).data.source, 'cache');
     await call('/i18n/packs/ta', 503);
 
-    const signup = await call('/auth/signup', 201, {
+    const phoneNumber = String(randomInt(7_000_000_000, 10_000_000_000));
+    const signup = await call('/auth/signup', 202, {
       method: 'POST', body: { fullName: 'Indian Language Fixture', businessName: 'Fixture ' + randomUUID(),
-        businessTier: 'retailer', phoneNumber: String(randomInt(7_000_000_000, 10_000_000_000)), password: 'fixturePassword123' },
+        businessTier: 'retailer', phoneNumber, password: 'fixturePassword123' },
     });
-    tenantId = signup.data.data.user.id;
-    assert.ok(signup.cookie);
+    assert.equal(signup.data.data.status, 'PENDING_APPROVAL');
+    tenantId = await approveFixtureSignup(phoneNumber);
+    const login = await call('/auth/login', 200, { method: 'POST', body: { identifier: phoneNumber, password: 'fixturePassword123' } });
+    assert.ok(login.cookie);
     for (const language of ['mr', 'ta', 'fr', 'sw']) {
       const expected = language === 'mr' || language === 'ta' ? 200 : 400;
-      const result = await call('/auth/language', expected, { method: 'PATCH', cookie: signup.cookie, body: { language } });
+      const result = await call('/auth/language', expected, { method: 'PATCH', cookie: login.cookie, body: { language } });
       if (expected === 200) assert.equal(result.data.data.preferredLanguage, language);
     }
     assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: tenantId } })).preferredLanguage, 'ta');

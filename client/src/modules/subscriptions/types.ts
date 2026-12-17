@@ -20,6 +20,7 @@ export type Plan = {
   packageCode: PlanCode; displayName: Translation; description: Translation;
   available: boolean; priceMonthly: number; sortOrder: number; features: Entitlements;
 };
+export type SubscriptionOffer = { kind: 'NEXT_BILL' | 'LIFETIME'; percent: number; expiresAt: string | null };
 export type CheckoutIntent = {
   checkoutOrderId: string; packageCode: PaidPlanCode; billingMonths: BillingMonths;
   amountInr: number; currency: 'INR'; paymentStatus: 'pending';

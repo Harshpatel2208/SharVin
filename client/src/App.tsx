@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigat
 import { I18nProvider } from './i18n/I18nContext';
 import { RoleProvider, useRole } from './context/RoleContext';
 import { AppLayout } from './components/layout/AppLayout';
+import { ReleaseNotesView } from './modules/public/SiteNotice';
 import { RequireAuth, ProtectedViewGuard } from './components/auth/ProtectedViewGuard';
 import { SessionExpiryWarning } from './components/auth/SessionExpiryWarning';
 import { AppErrorBoundary } from './components/ui/AppErrorBoundary';
@@ -83,6 +84,16 @@ const ReportsDashboardView = React.lazy(() =>
 const SubscriptionBillingView = React.lazy(() =>
   import('./modules/subscriptions/SubscriptionBillingView').then((module) => ({ default: module.SubscriptionBillingView }))
 );
+const ContactSharVinView = React.lazy(() =>
+  import('./modules/support/ContactSharVinView').then((module) => ({ default: module.ContactSharVinView }))
+);
+const AdminSupportView = React.lazy(() =>
+  import('./modules/support/AdminSupportView').then((module) => ({ default: module.AdminSupportView }))
+);
+const AdminWorkspaceView = React.lazy(() =>
+  import('./modules/admin/AdminWorkspaceView').then((module) => ({ default: module.AdminWorkspaceView }))
+);
+const EngagementView = React.lazy(() => import('./modules/engagement/EngagementView').then((m) => ({ default: m.EngagementView })));
 
 function BillingRoute() {
   const { user } = useRole();
@@ -173,13 +184,19 @@ export default function App() {
                 <Route path="/" element={<PublicHomeRoute />} />
                 <Route path="/login" element={<LoginView />} />
                 <Route path="/signup" element={<SignupView />} />
+                <Route path="/contact" element={<ContactSharVinView />} />
+                <Route path="/updates" element={<ReleaseNotesView />} />
                 <Route path="/verify/invoice/:invoiceId" element={<PublicInvoiceVerifyView />} />
                 <Route path="/bill/:billToken" element={<PublicRetailBillView />} />
                 <Route path="/driver/dispatch/:token" element={<DriverMobileDispatchView />} />
                 <Route element={<RequireAuth />}>
+                  <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
+                  <Route path="/admin/support" element={<AdminSupportView />} />
+                  <Route path="/admin/:section" element={<AdminWorkspaceView />} />
                   <Route path="/forbidden" element={<ForbiddenView />} />
                   <Route element={<AppLayout />}>
                     <Route element={<React.Suspense fallback={<PageLoadingFallback />}><Outlet /></React.Suspense>}>
+                    <Route path="help" element={<EngagementView />} />
                     <Route path="settings/business" element={<ProtectedViewGuard permission="*"><BusinessSettingsView /></ProtectedViewGuard>} />
                     <Route path="pos" element={<ProtectedViewGuard permission="pos.sell" allowedRoles={['retailer']}><PosBillingView /></ProtectedViewGuard>} />
                     <Route path="inventory" element={<StockAndRestockRoute />} />

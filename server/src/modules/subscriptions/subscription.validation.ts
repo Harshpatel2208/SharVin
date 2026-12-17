@@ -23,6 +23,7 @@ const razorpayNotes = z.object({
   tenantId: z.string().min(1).max(160),
   packageCode: paidPackage,
   billingMonths: z.union([months, z.string().regex(/^(1|3|6|12)$/)]).optional(),
+  quoteId: z.string().uuid().optional(),
 });
 
 export const razorpayWebhookSchema = z.object({

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { prisma } from '../db';
+import { approveFixtureSignup } from './approval-fixture';
 import authRoutes from '../modules/auth/auth.routes';
 import cartRoutes from '../modules/cart/cart.routes';
 import networkRoutes from '../modules/wholesaler/network.routes';
@@ -45,16 +46,18 @@ test('phone-only sessions, private OTP pairing and tenant-scoped upstream/downst
       fullName: 'Trade fixture owner', businessName: `Fixture ${tier} ${randomUUID()}`,
       businessTier: tier, password: 'shopkeeper123', phoneNumber: phone, ...(tier === 'retailer' ? { email: '' } : {}),
     });
-    if (typeof body?.data?.user?.id === 'string') ids.push(body.data.user.id);
-    assert.equal(response.status, 201, JSON.stringify(body.error));
-    assert.equal(body.data.status, 'ACTIVE');
-    assert.equal(body.data.user.businessTier, tier);
-    assert.equal(body.data.user.canBuy, tier !== 'factory');
-    assert.equal(body.data.user.canSell, tier !== 'retailer');
-    assert.equal(body.data.token, undefined);
-    const cookie = response.headers.get('set-cookie');
+    assert.equal(response.status, 202, JSON.stringify(body.error));
+    assert.equal(body.data.status, 'PENDING_APPROVAL');
+    const id = await approveFixtureSignup(phone); ids.push(id);
+    const login = await request('/auth/login', 'POST', { identifier: phone, password: 'shopkeeper123' });
+    assert.equal(login.response.status, 200, JSON.stringify(login.body.error));
+    assert.equal(login.body.data.user.businessTier, tier);
+    assert.equal(login.body.data.user.canBuy, tier !== 'factory');
+    assert.equal(login.body.data.user.canSell, tier !== 'retailer');
+    assert.equal(login.body.data.token, undefined);
+    const cookie = login.response.headers.get('set-cookie');
     assert.ok(cookie?.includes('HttpOnly'));
-    return { id: body.data.user.id as string, phone, cookie: cookie!.split(';')[0] };
+    return { id, phone, cookie: cookie!.split(';')[0] };
   };
   const generate = async (seller: { id: string; cookie: string }) => {
     const { response, body } = await request('/network/pairing-code', 'POST', undefined, seller.cookie);

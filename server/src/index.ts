@@ -26,6 +26,11 @@ import reportsRoutes from './modules/reports/reports.routes';
 import subscriptionRoutes, { subscriptionWebhookRouter } from './modules/subscriptions/subscription.routes';
 import syncRoutes from './modules/sync/sync.routes';
 import notificationRoutes from './modules/notifications/notification.routes';
+import { adminSupportRouter, supportRouter } from './modules/support/support.routes';
+import { startAdminMailWorker } from './modules/admin/admin-operations';
+import { adminRouter } from './modules/admin/admin.routes';
+import { publicSiteRouter } from './modules/admin/admin-features';
+import { engagementRouter } from './modules/engagement/engagement.routes';
 import { registerChatGateway } from './modules/chat/chat.gateway';
 import { prisma } from './db';
 import { validateProductionEnvironment } from './config/env';
@@ -89,6 +94,7 @@ app.use('/api/v1', (req, res, next) => {
   }
   next();
 });
+app.use('/api/v1/support', express.json({ limit: '1mb' }));
 app.use(express.json());
 
 // Realtime Gateway Server
@@ -131,6 +137,11 @@ app.use('/api/v1/reports', reportsRoutes);
 app.use('/api/v1/subscriptions', subscriptionRoutes);
 app.use('/api/v1/sync', syncRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
+app.use('/api/v1/support', supportRouter);
+app.use('/api/v1/admin/support', adminSupportRouter);
+app.use('/api/v1/admin', adminRouter);
+app.use('/api/v1/site', publicSiteRouter);
+app.use('/api/v1/engagement', engagementRouter);
 
 
 // Health & System Info Route
@@ -196,6 +207,7 @@ export async function startServer(port = Number(PORT), host = '0.0.0.0') {
       resolve();
     });
   });
+  startAdminMailWorker();
   return { server, io, frontendOrigin: FRONTEND_ORIGIN };
 }
 

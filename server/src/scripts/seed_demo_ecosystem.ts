@@ -7,7 +7,7 @@ import { Prisma, PrismaClient, type OrderStatus, type OrderLifecycleStatus } fro
 import type { SubscriptionService } from '../modules/subscriptions/subscription.service';
 import { encryptPaymentOtp, hashPaymentOtp } from '../modules/ledger/payment-otp';
 import { buildAutoSearchAliases } from '../utils/phonetic-search';
-import { accounts, connections, groupLabels, id, password, products, random, validateManifest, type Account, type Group } from './demo-ecosystem-manifest';
+import { accounts as manifestAccounts, connections as manifestConnections, groupLabels, id, password, products, random, validateManifest, type Account, type Group } from './demo-ecosystem-manifest';
 
 const days = 86_400_000;
 const at = (base: Date, offset: number) => new Date(base.getTime() + offset * days);
@@ -18,15 +18,25 @@ const batchId = (owner: Account, index: number, lot: number) => id('batch:' + ow
 const tierId = (owner: Account, index: number, tier: number) => id('tier:' + owner.key + ':' + index + ':' + tier);
 const batchNumber = (owner: Account, index: number, lot: number) => 'DEMO-' + owner.key.toUpperCase() + '-' + (index + 1) + '-' + (lot + 1);
 const showSchemes = new Set(['wholesalera1', 'wholesalerb1', 'distributorc1']);
+const groupCOnly = process.argv.includes('--group-c-catalog');
+const accountPassword = groupCOnly ? process.env.SHARVIN_DEMO_GROUP_C_PASSWORD : password;
+const accounts = groupCOnly
+  ? manifestAccounts.filter(({ group }) => group === 'c').map((account) => ({ ...account, email: account.key + '@example.com' }))
+  : manifestAccounts;
+const connections = groupCOnly ? manifestConnections.filter(({ buyer, seller }) => buyer.group === 'c' && seller.group === 'c') : manifestConnections;
 const showcaseRetailers = accounts.filter(({ key }) => ['retailera1', 'retailerb1', 'retailerc1'].includes(key));
 const ownerIds = accounts.map(({ id }) => id);
 const emailList = accounts.map(({ email }) => email);
-const phoneList = accounts.map(({ phone }) => phone);
+const phoneList = groupCOnly ? [] : accounts.map(({ phone }) => phone);
 const reset = process.argv.includes('--reset');
 
 function guardTarget() {
   const flags = process.argv.slice(2);
-  if (flags.some((flag) => flag !== '--reset' && flag !== '--allow-demo-seed')) throw new Error('Unknown seed flag.');
+  if (flags.some((flag) => !['--reset', '--allow-demo-seed', '--group-c-catalog'].includes(flag))) throw new Error('Unknown seed flag.');
+  if (groupCOnly && reset) throw new Error('Group C catalog provisioning cannot be combined with reset.');
+  if (groupCOnly && (!accountPassword || accountPassword.length < 16 || accountPassword === password)) {
+    throw new Error('Set a new private SHARVIN_DEMO_GROUP_C_PASSWORD of at least 16 characters.');
+  }
   const allowed = flags.includes('--allow-demo-seed');
   if (process.env.NODE_ENV === 'production' && !allowed) throw new Error('Production demo seeding requires --allow-demo-seed.');
   const url = new URL(process.env.DATABASE_URL ?? '');
@@ -43,7 +53,7 @@ async function assertOwnership(tx: Prisma.TransactionClient) {
   });
   for (const row of existing) {
     const expected = accounts.find((account) => account.id === row.id);
-    if (!expected || row.email !== expected.email || row.phoneNumber !== expected.phone) {
+    if (!expected || row.email !== expected.email || row.phoneNumber !== (groupCOnly ? null : expected.phone)) {
       throw new Error('A demo email, mobile number, or fixture ID is already in use. No accounts were changed.');
     }
   }
@@ -76,7 +86,7 @@ async function seedAccounts(tx: Prisma.TransactionClient, trialData: Record<'buy
     const canBuy = account.tier !== 'factory';
     const profile = { gstNumber: account.gstNumber, businessCategory: groupLabels[account.group] };
     await tx.user.create({ data: {
-      id: account.id, email: account.email, phoneNumber: account.phone, passwordHash: hash,
+      id: account.id, email: account.email, phoneNumber: groupCOnly ? null : account.phone, passwordHash: hash,
       fullName: account.fullName, businessName: account.businessName, userType: canSell ? 'wholesaler' : 'retailer',
       businessTier: account.tier, canSell, canBuy, isActive: true, isVerified: true, isEmailVerified: true, createdAt: now,
       wholesalerProfile: canSell ? { create: { ...profile, ...payout, schemesEnabled: showSchemes.has(account.key) } } : undefined,
@@ -100,7 +110,8 @@ async function seedCatalog(tx: Prisma.TransactionClient, base: Date) {
   const batches: Prisma.InventoryBatchCreateManyInput[] = [];
   const tiers: Prisma.ProductUnitTierCreateManyInput[] = [];
   const catalog: Prisma.ProductCreateManyInput[] = [];
-  for (const group of Object.keys(products) as Group[]) {
+  const groups: Group[] = groupCOnly ? ['c'] : Object.keys(products) as Group[];
+  for (const group of groups) {
     const members = accounts.filter((account) => account.group === group);
     const creator = members[0];
     products[group].forEach(([productName, brand, wholesale, mrp], index) => {
@@ -443,7 +454,7 @@ async function main() {
     const sellPackage = packages.find((row) => row.packageCode === 'wholesaler_pro');
     if (!buyPackage || !sellPackage) throw new Error('Initialize the standard SharVin subscription packages before running the demo seed.');
     const trials = { buy: SubscriptionService.trialData(buyPackage.id, now), sell: SubscriptionService.trialData(sellPackage.id, now) };
-    const hash = existing.length < accounts.length ? await bcrypt.hash(password, 12) : '';
+    const hash = existing.length < accounts.length ? await bcrypt.hash(accountPassword!, 12) : '';
     const catalogCounts = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(17120261201)) AS fixture_lock`;
       const owners = await assertOwnership(tx);
@@ -452,6 +463,14 @@ async function main() {
       await seedAccounts(tx, trials, hash, base, new Set(owners.map(({ id }) => id)));
       const ledgers = await seedConnections(tx, base);
       const catalog = await seedCatalog(tx, base);
+      if (groupCOnly) {
+        const users = await tx.user.count({ where: { id: { in: ownerIds } } });
+        const productCount = await tx.product.count({
+          where: { id: { in: products.c.map((_, index) => catalogId('c', index)) } },
+        });
+        if (users !== accounts.length || productCount !== products.c.length) throw new Error('Group C provisioning verification failed.');
+        return catalog;
+      }
       await seedOrders(tx, base, ledgers);
       await seedChats(tx, base);
       await seedReturns(tx, base);
@@ -459,6 +478,11 @@ async function main() {
       await seedCashOtp(tx, now);
       return catalog;
     }, { maxWait: 15_000, timeout: 75_000 });
+
+    if (groupCOnly) {
+      console.log(JSON.stringify({ group: 'C', users: accounts.length, connections: connections.length, ...catalogCounts }));
+      return;
+    }
 
     await completeDeliveryAndInvoices(prisma);
     const orderIds = plannedOrders.map(({ key }) => id('order:' + key));

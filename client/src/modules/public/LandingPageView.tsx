@@ -3,7 +3,9 @@ import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { useEffect, useState, type FC } from 'react';
 import { consumeInstallPrompt } from './pwaInstall';
 import { isSharVinAndroidApp } from './androidApp';
+import { useSupportCopy } from '../support/supportCopy';
 import { Link } from 'react-router-dom';
+import { SiteNotice } from './SiteNotice';
 import {
   ArrowRight,
   BrainCircuit,
@@ -13,6 +15,8 @@ import {
 } from 'lucide-react';
 import heroBanner from '../../assets/hero_banner.webp';
 import logoText from '../../assets/logo_text.png';
+
+const androidApkUrl = '/downloads/sharvin-android.apk';
 
 const features = [
   {
@@ -62,6 +66,7 @@ export const LandingPageView: FC = () =>
 
 function WebsiteLandingPage() {
   const { t } = useI18n();
+  const supportCopy = useSupportCopy();
   const [installed, setInstalled] = useState(() =>
     window.matchMedia('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true,
@@ -105,6 +110,7 @@ function WebsiteLandingPage() {
         </div>
       </nav>
     </header>
+    <SiteNotice />
 
     <main>
       <section className="relative isolate overflow-hidden bg-slate-950 px-5 pb-20 pt-20 sm:px-8 sm:pb-28 sm:pt-28">
@@ -140,7 +146,7 @@ function WebsiteLandingPage() {
               <Download aria-hidden="true" className="h-5 w-5" /> {t('Install SharVin')}
             </button>}
             <a
-              href="/downloads/sharvin-android.apk"
+              href={androidApkUrl}
               download
               className="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-white/10 px-7 text-base font-bold text-white ring-1 ring-white/30 backdrop-blur-sm transition hover:bg-white/20"
             >
@@ -178,7 +184,7 @@ function WebsiteLandingPage() {
           <p className="text-slate-200">{t('Android Chrome: Open the browser menu and choose Install app or Add to Home screen.')}</p>
           <p className="text-slate-200">{t('iPhone Safari: Tap Share, then Add to Home Screen, then Add.')}</p>
           <a
-            href="/downloads/sharvin-android.apk"
+            href={androidApkUrl}
             download
             className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-bold text-white hover:bg-blue-700"
           >
@@ -189,6 +195,7 @@ function WebsiteLandingPage() {
     </main>
 
     <footer className="border-t border-slate-100 px-5 py-8 sm:px-8">
+      <div className="mb-3 text-center"><Link to="/contact" className="font-semibold text-blue-700 hover:underline">{supportCopy.contact}</Link></div>
       <p className="mx-auto max-w-6xl text-center text-xs font-semibold tracking-wide text-slate-500">
         {t('100% Offline Capable')} <span className="mx-2 text-slate-300">|</span> {t('Digitally Signed Invoices')} <span className="mx-2 text-slate-300">|</span> {t('Automated Double-Entry Khata')}
       </p>

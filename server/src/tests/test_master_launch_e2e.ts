@@ -4,6 +4,7 @@ import { createHmac, generateKeyPairSync, randomBytes, randomInt, randomUUID } f
 import { test } from 'node:test';
 import { validateProductionEnvironment } from '../config/env';
 import { prisma } from '../db';
+import { approveFixtureSignup } from './approval-fixture';
 import { startServer } from '../index';
 import { EmailService } from '../services/email.service';
 
@@ -80,16 +81,19 @@ test('launch chain links phone-first trade, fulfillment, POS, Khata, reports and
       const response = await request('/auth/signup', undefined, 'POST', { businessTier: tier, phoneNumber: phone,
         password: 'FixtureLaunch2026', fullName: 'Launch Fixture Owner', businessName: `Launch ${tier} ${randomUUID()}` });
       const body = await response.json();
-      if (body.data?.user?.id) tenants.push(body.data.user.id);
-      assert.equal(response.status, 201, JSON.stringify(body));
-      assert.equal(body.data.status, 'ACTIVE');
-      assert.equal(body.data.user.businessTier, tier);
-      assert.equal(body.data.user.email, null);
-      const cookie = response.headers.get('set-cookie')?.split(';')[0];
+      assert.equal(response.status, 202, JSON.stringify(body));
+      assert.equal(body.data.status, 'PENDING_APPROVAL');
+      const id = await approveFixtureSignup(phone); tenants.push(id);
+      const login = await request('/auth/login', undefined, 'POST', { identifier: phone, password: 'FixtureLaunch2026' });
+      assert.equal(login.status, 200);
+      const session = await login.json();
+      assert.equal(session.data.user.businessTier, tier);
+      assert.equal(session.data.user.email, null);
+      const cookie = login.headers.get('set-cookie')?.split(';')[0];
       assert.ok(cookie?.startsWith('token='));
       const plan = await call('/subscriptions/me', cookie);
       assert.deepEqual([plan.isTrial, plan.daysRemaining, plan.commissionRatePct], [true, 60, 0]);
-      return { id: body.data.user.id as string, phone, cookie };
+      return { id, phone, cookie };
     }
     const distributor = await signup('distributor');
     const seller = await signup('wholesaler');

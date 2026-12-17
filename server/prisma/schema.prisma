@@ -297,6 +297,10 @@ model User {
   createdAt         DateTime     @default(now()) @map("created_at")
   updatedAt         DateTime     @updatedAt @map("updated_at")
   lastLoginAt       DateTime?    @map("last_login_at")
+  approvalStatus    String       @default("APPROVED") @map("approval_status")
+  approvalReviewedAt DateTime?   @map("approval_reviewed_at")
+  approvalReviewedBy String?     @map("approval_reviewed_by")
+  businessReviewedAt DateTime?   @map("business_reviewed_at")
 
   // Profiles
   wholesalerProfile WholesalerProfile?
@@ -352,6 +356,17 @@ model User {
   userSubscription       UserSubscription?
   featureUsageLogs       FeatureUsageLog[]
   onboardingResponse     OnboardingResponse?
+  adminMail              AdminMailOutbox[]
+  adminFollowUp           AdminFollowUp?
+  activityDays           AdminActivityDay[]
+  subscriptionOffers     AdminSubscriptionOffer[]
+  checkoutQuotes         SubscriptionCheckoutQuote[]
+  subscriptionPayments   SubscriptionPaymentRecord[]
+  supportTickets         SupportTicket[]
+  assignedSupportTickets SupportTicket[] @relation("SupportTicketAssignee")
+  authoredSupportNotes SupportInternalNote[] @relation("SupportNoteAuthor")
+  productFeedback        ProductFeedback[]
+  feedbackVotes          FeedbackVote[]
 
   // Invoices
   retailerInvoices       Invoice[]       @relation("RetailerInvoices")
@@ -1993,3 +2008,241 @@ model SyncOutboxLog {
   @@map("sync_outbox_logs")
 }
 
+// Public support requests are separate from tenant business records.
+enum SupportPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+model SupportTicket {
+  id        String         @id @default(uuid()) @map("ticket_id")
+  name      String
+  email     String
+  subject   String
+  message   String
+  userId    String?        @map("user_id")
+  page      String?
+  appVersion String?       @map("app_version")
+  screenshot String?
+  user      User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  status    String         @default("OPEN")
+  priority  SupportPriority @default(NORMAL)
+  assignedAdminId String? @map("assigned_admin_id")
+  assignedAdmin User? @relation("SupportTicketAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
+  triageVersion Int @default(0) @map("triage_version")
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+  replies   SupportReply[]
+  internalNotes SupportInternalNote[]
+  satisfaction SupportSatisfaction?
+
+  @@index([status, createdAt])
+  @@index([priority, createdAt])
+  @@index([assignedAdminId])
+  @@index([userId, createdAt])
+  @@map("support_tickets")
+}
+
+model SupportReply {
+  id              String        @id @default(uuid()) @map("reply_id")
+  ticketId        String        @map("ticket_id")
+  clientRequestId String        @unique @map("client_request_id")
+  adminUserId     String        @map("admin_user_id")
+  body            String
+  direction       String        @default("ADMIN")
+  deliveryStatus  String        @map("delivery_status")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  sentAt          DateTime?     @map("sent_at")
+  ticket          SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@map("support_replies")
+}
+
+model SupportReplyTemplate {
+  id        String   @id @map("template_id")
+  title     String
+  body      String
+  isActive  Boolean  @default(true) @map("is_active")
+  version   Int      @default(1)
+  createdBy String   @map("created_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@index([isActive, title])
+  @@map("support_reply_templates")
+}
+
+model SupportInternalNote {
+  id        String        @id @map("note_id")
+  ticketId  String        @map("ticket_id")
+  authorId  String?       @map("author_id")
+  body      String
+  createdAt DateTime      @default(now()) @map("created_at")
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author    User?         @relation("SupportNoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  @@index([ticketId, createdAt])
+  @@map("support_internal_notes")
+}
+
+model SupportSatisfaction {
+  ticketId  String        @id @map("ticket_id")
+  rating    Int
+  comment   String?
+  createdAt DateTime      @default(now()) @map("created_at")
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  @@map("support_satisfaction")
+}
+
+model AdminAuditEvent {
+  id        String   @id @default(uuid()) @map("event_id")
+  actorId   String   @map("actor_id")
+  action    String
+  targetId  String?  @map("target_id")
+  details   Json?
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([createdAt])
+  @@map("admin_audit_events")
+}
+
+model AdminMailOutbox {
+  id            String    @id @default(uuid()) @map("mail_id")
+  userId        String    @unique @map("user_id")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at")
+  leaseUntil    DateTime? @map("lease_until")
+  sentAt        DateTime? @map("sent_at")
+  pendingRecipients Json? @map("pending_recipients")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([sentAt, nextAttemptAt])
+  @@map("admin_mail_outbox")
+}
+
+
+model AdminSiteContent {
+  key       String   @id
+  value     Json
+  updatedBy String   @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@map("admin_site_content")
+}
+
+model AdminSubscriptionOffer {
+  id         String    @id @default(uuid()) @map("offer_id")
+  userId     String    @map("user_id")
+  kind       String
+  percent    Int
+  expiresAt  DateTime? @map("expires_at")
+  redeemedAt DateTime? @map("redeemed_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdBy  String    @map("created_by")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quotes     SubscriptionCheckoutQuote[]
+  @@index([userId, revokedAt])
+  @@map("admin_subscription_offers")
+}
+
+model SubscriptionCheckoutQuote {
+  id               String                 @id @default(uuid()) @map("quote_id")
+  userId           String                 @map("user_id")
+  offerId          String                 @map("offer_id")
+  packageCode      String                 @map("package_code")
+  billingMonths    Int                    @map("billing_months")
+  baseAmount       Decimal                @db.Decimal(10, 2) @map("base_amount")
+  amount           Decimal                @db.Decimal(10, 2)
+  expiresAt        DateTime               @map("expires_at")
+  paymentUrl       String?                @map("payment_url")
+  paymentLinkId    String?                @map("payment_link_id")
+  releasedAt       DateTime?              @map("released_at")
+  paymentReference String?                @unique @map("payment_reference")
+  consumedAt       DateTime?              @map("consumed_at")
+  createdAt        DateTime               @default(now()) @map("created_at")
+  user             User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  offer            AdminSubscriptionOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  @@index([userId, offerId, expiresAt])
+  @@map("subscription_checkout_quotes")
+}
+
+model SubscriptionPaymentRecord {
+  id               String   @id @default(uuid()) @map("payment_id")
+  userId           String   @map("user_id")
+  packageCode      String   @map("package_code")
+  billingMonths    Int      @map("billing_months")
+  amount           Decimal  @db.Decimal(10, 2)
+  baseAmount       Decimal  @db.Decimal(10, 2) @map("base_amount")
+  paymentReference String   @unique @map("payment_reference")
+  source           String
+  createdAt        DateTime @default(now()) @map("created_at")
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
+  @@map("subscription_payment_records")
+}
+
+model AdminPaymentNote {
+  id         String   @id @default(uuid()) @map("note_id")
+  targetType String   @map("target_type")
+  targetId   String   @map("target_id")
+  body       String
+  authorId   String   @map("author_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+  @@index([targetType, targetId, createdAt])
+  @@map("admin_payment_notes")
+}
+
+model AdminActivityDay {
+  userId String   @map("user_id")
+  day    DateTime @db.Date
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, day])
+  @@index([day])
+  @@map("admin_activity_days")
+}
+
+model AdminFollowUp {
+  userId     String   @id @map("user_id")
+  status     String   @default("OPEN")
+  note       String   @default("")
+  dueDate    DateTime? @db.Date @map("due_date")
+  version    Int      @default(1)
+  updatedBy  String   @map("updated_by")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([status, dueDate])
+  @@map("admin_follow_ups")
+}
+
+model AdminAnnouncement {
+  id             String   @id @map("announcement_id")
+  title          String
+  body           String
+  recipientCount Int      @map("recipient_count")
+  requestHash    String   @map("request_hash")
+  createdBy      String   @map("created_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+  @@index([createdAt])
+  @@map("admin_announcements")
+}
+
+model ProductFeedback {
+  id        String         @id @default(uuid()) @map("feedback_id")
+  userId    String         @map("user_id")
+  kind      String
+  title     String
+  body      String
+  status    String         @default("OPEN")
+  createdAt DateTime       @default(now()) @map("created_at")
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  votes     FeedbackVote[]
+  @@index([kind, status, createdAt])
+  @@map("product_feedback")
+}
+
+model FeedbackVote {
+  feedbackId String          @map("feedback_id")
+  userId     String          @map("user_id")
+  feedback   ProductFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([feedbackId, userId])
+  @@map("feedback_votes")
+}

@@ -10,7 +10,7 @@ const DevQuickLogin = import.meta.env.DEV ? React.lazy(() =>
 
 export const LoginView: React.FC = () => {
   const { t } = useI18n();
-  const { isAuthenticated, login, role, hasPermission } = useRole();
+  const { isAuthenticated, login, role, hasPermission, user } = useRole();
   const location = useLocation();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -20,7 +20,8 @@ export const LoginView: React.FC = () => {
 
   const from = (location.state as { from?: unknown } | null)?.from;
   const allowed = (from === '/pos' && role === 'retailer' && hasPermission('pos.sell')) ||
-    (from === '/wholesaler/orders' && role === 'wholesaler' && hasPermission('orders.read'));
+    (from === '/wholesaler/orders' && role === 'wholesaler' && hasPermission('orders.read')) ||
+    ((typeof from === 'string' && /^\/admin(?:\/(?:users|payments|offers|website|reports|feedback|announcements|audit|support))?$/.test(from)) && user?.principalKind === 'owner');
   if (isAuthenticated) return <Navigate to={allowed && typeof from === 'string' ? from : '/'} replace state={null} />;
 
   const submit = async (event: React.FormEvent) => {

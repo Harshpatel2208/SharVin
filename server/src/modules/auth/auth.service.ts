@@ -15,6 +15,7 @@ import { BrevoRecipientRejectedError, EmailService } from '../../services/email.
 import { toSafeTenantProfile, tradeCapabilities, tradeProfile } from './auth-response';
 import { isDevAuthEnabled } from './auth-dev';
 import { accounts as demoAccounts } from '../../scripts/demo-ecosystem-manifest';
+import { enqueueAdminSignup, recordActivity } from '../admin/admin-operations';
 
 export const SESSION_IDLE_TTL_SECONDS = 72 * 60 * 60;
 const EMAIL_OTP_TTL_MS = 10 * 60 * 1000;
@@ -239,7 +240,7 @@ export class AuthService {
   }
 
   static generateToken(payload: JwtAuthPayload): string {
-    return jwt.sign(payload, getJwtSecret(), { expiresIn: SESSION_IDLE_TTL_SECONDS, issuer: 'sharvin-api', audience: 'sharvin-clients' });
+    return jwt.sign(payload, getJwtSecret(), { expiresIn: SESSION_IDLE_TTL_SECONDS, issuer: 'sharvin-api', audience: 'sharvin-clients', jwtid: randomBytes(16).toString('hex') });
   }
 
   static async register(input: RegisterInput) {
@@ -291,6 +292,7 @@ export class AuthService {
           ...capabilities,
           businessName: input.businessName || null,
           isEmailVerified: !email,
+          approvalStatus: 'PENDING',
           verificationOtp,
           verificationOtpExpiresAt: email ? new Date(now.getTime() + EMAIL_OTP_TTL_MS) : null,
           verificationOtpAttempts: 0,
@@ -305,10 +307,11 @@ export class AuthService {
         include: { wholesalerProfile: true, retailerProfile: true },
       });
       await tx.userSubscription.create({ data: { userId: created.id, ...SubscriptionService.trialData(packageId, now) } });
+      await enqueueAdminSignup(tx, created);
       return created;
     });
 
-    if (!email || !otp) return { status: 'ACTIVE' as const, ...this.buildOwnerSession(user) };
+    if (!email || !otp) return { status: 'PENDING_APPROVAL' as const };
 
     try {
       await EmailService.sendVerificationOtpEmail(email, user.fullName, user.businessName || '', user.userType, otp);
@@ -384,7 +387,8 @@ export class AuthService {
     });
     if (verified.count !== 1) throw new AppError(AppErrorCode.BAD_REQUEST, 'Invalid or expired verification code', 400);
 
-    return this.buildOwnerSession(user);
+    if (user.approvalStatus !== 'APPROVED') return { status: 'PENDING_APPROVAL' as const };
+    return { status: 'ACTIVE' as const, ...this.buildOwnerSession(user) };
   }
 
   static async resendVerificationOtp(emailInput: string): Promise<{ message: string }> {
@@ -585,6 +589,8 @@ export class AuthService {
       tenantUser = owners[0];
       if (!tenantUser.isActive) throw new AppError(AppErrorCode.UNAUTHORIZED, 'Invalid credentials', 401);
       if (!tenantUser.isEmailVerified) throw new AppError(AppErrorCode.FORBIDDEN, 'Verify your email before signing in', 403);
+      if (tenantUser.approvalStatus !== 'APPROVED') throw new AppError(AppErrorCode.FORBIDDEN,
+        tenantUser.approvalStatus === 'REJECTED' ? 'Your account was not approved. Contact SharVin support.' : 'Account approval is pending. Please try again after approval.', 403);
       principalId = tenantUser.id;
       principalKind = 'owner';
       roleName = 'owner';
@@ -600,7 +606,7 @@ export class AuthService {
       userType = isRetailerStaff ? 'retailer' : 'wholesaler';
       const tenantId = isRetailerStaff ? retailerStaff[0].retailerId : wholesalerStaff[0].wholesalerId;
       tenantUser = await prisma.user.findUnique({ where: { id: tenantId }, include: { retailerProfile: true, wholesalerProfile: true } });
-      if (!tenantUser || !tenantUser.isActive || !tenantUser.isEmailVerified || tenantUser.userType !== userType || !staff.isActive) {
+      if (!tenantUser || !tenantUser.isActive || !tenantUser.isEmailVerified || tenantUser.approvalStatus !== 'APPROVED' || tenantUser.userType !== userType || !staff.isActive) {
         throw new AppError(AppErrorCode.UNAUTHORIZED, 'Invalid credentials', 401);
       }
       const allowedRoles = rolesForTenant(userType);
@@ -614,6 +620,7 @@ export class AuthService {
       permissions = resolvePermissions(roleName, staff.permissions);
     }
 
+    await recordActivity(tenantUser.id);
     const token = this.generateToken({
       userId: tenantUser.id,
       tenantId: tenantUser.id,
@@ -659,6 +666,7 @@ export class AuthService {
     userType: 'retailer' | 'wholesaler' | 'driver';
     businessName: string | null;
     preferredLanguage: string;
+    approvalStatus: string;
     businessTier?: JwtAuthPayload['businessTier'];
     canBuy?: boolean;
     canSell?: boolean;
@@ -666,6 +674,7 @@ export class AuthService {
     retailerProfile?: unknown;
     wholesalerProfile?: unknown;
   }) {
+    if (tenantUser.approvalStatus !== 'APPROVED') throw new AppError(AppErrorCode.FORBIDDEN, 'Account approval is pending', 403);
     const permissions = tenantUser.userType === 'driver' ? [] : ['*'];
     const token = this.generateToken({
       userId: tenantUser.id,
@@ -726,7 +735,7 @@ export class AuthService {
       },
     });
 
-    if (!user || !user.isActive || !user.isEmailVerified || user.userType !== auth.userType) throw new AppError(AppErrorCode.UNAUTHORIZED, 'Session is no longer active', 401);
+    if (!user || !user.isActive || !user.isEmailVerified || user.approvalStatus !== 'APPROVED' || user.userType !== auth.userType) throw new AppError(AppErrorCode.UNAUTHORIZED, 'Session is no longer active', 401);
 
     let fullName = user.fullName;
     let roleName = 'owner';
