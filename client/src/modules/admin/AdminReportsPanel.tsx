@@ -61,7 +61,7 @@ export function AdminReportsPanel({ auditOnly }: { auditOnly: boolean }) {
           <p className="text-sm text-slate-600">{p.retained} of {p.eligible} eligible signups</p>
         </article>)}</div><p className="text-sm text-slate-600">Activity tracking began {localDate(report.trackingSince)}. Retention measures activity on the exact day after signup.</p></>}
       <div className="rounded-xl border bg-white p-4"><h3 className="mb-2 font-bold">CSV exports</h3><div className="flex flex-wrap gap-2">
-        {[['users', 'Users'], ['subscription', 'Subscription payments'], ['b2b', 'B2B payments'], ['balances', 'Khata balances']].map(([kind, label]) =>
+        {[['users', 'Users'], ['subscription', 'Subscription payments']].map(([kind, label]) =>
           <button key={kind} className={adminButton} disabled={exporting} onClick={() => void download(kind)}>{label}</button>)}
       </div></div>
       <div className="space-y-2"><div className="flex flex-wrap items-center gap-3"><h3 className="text-xl font-bold">Inactive accounts</h3>

@@ -125,34 +125,16 @@ adminRouter.patch('/users/:id/review', async (req, res, next) => {
 
 adminRouter.get('/payments', async (req, res, next) => {
   try {
-    const { kind, page } = z.object({ kind: z.enum(['subscription', 'b2b']).default('subscription'), page: pageSchema }).parse(req.query);
-    if (kind === 'subscription') {
-      const rows = await prisma.subscriptionPaymentRecord.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        skip: (page - 1) * 50, take: 51, include: { user: { select: { fullName: true, businessName: true } } } });
-      res.json({ success: true, data: { payments: rows.slice(0, 50), hasMore: rows.length > 50 } });
-    } else {
-      const rows = await prisma.paymentRecord.findMany({ orderBy: [{ paymentDate: 'desc' }, { id: 'desc' }], skip: (page - 1) * 50, take: 51,
-        select: { id: true, amount: true, paymentStatus: true, paymentDate: true, paymentMethod: true,
-          retailer: { select: { businessName: true, fullName: true } }, wholesaler: { select: { businessName: true, fullName: true } } } });
-      res.json({ success: true, data: { payments: rows.slice(0, 50), hasMore: rows.length > 50 } });
-    }
-  } catch (error) { next(error); }
-});
-
-adminRouter.get('/balances', async (req, res, next) => {
-  try {
-    const page = pageSchema.parse(req.query.page);
-    const rows = await prisma.ledgerAccount.findMany({ where: { currentBalance: { gt: 0 } },
-      orderBy: [{ currentBalance: 'desc' }, { id: 'asc' }], skip: (page - 1) * 50, take: 51,
-      select: { id: true, currentBalance: true, lastTransactionAt: true,
-        retailer: { select: { businessName: true, fullName: true } }, wholesaler: { select: { businessName: true, fullName: true } } } });
-    res.json({ success: true, data: { balances: rows.slice(0, 50), hasMore: rows.length > 50 } });
+    const { page } = z.object({ kind: z.literal('subscription').default('subscription'), page: pageSchema }).parse(req.query);
+    const rows = await prisma.subscriptionPaymentRecord.findMany({ where: { source: 'webhook' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * 50, take: 51, include: { user: { select: { fullName: true, businessName: true } } } });
+    res.json({ success: true, data: { payments: rows.slice(0, 50), hasMore: rows.length > 50 } });
   } catch (error) { next(error); }
 });
 
 adminRouter.get('/payment-notes/:kind/:id', async (req, res, next) => {
   try {
-    const kind = z.enum(['subscription', 'b2b']).parse(req.params.kind);
+    const kind = z.literal('subscription').parse(req.params.kind);
     const id = idSchema.parse(req.params.id);
     const notes = await prisma.adminPaymentNote.findMany({ where: { targetType: kind, targetId: id }, orderBy: { createdAt: 'desc' }, take: 100 });
     res.json({ success: true, data: notes });
@@ -161,11 +143,10 @@ adminRouter.get('/payment-notes/:kind/:id', async (req, res, next) => {
 
 adminRouter.post('/payment-notes/:kind/:id', async (req, res, next) => {
   try {
-    const kind = z.enum(['subscription', 'b2b']).parse(req.params.kind);
+    const kind = z.literal('subscription').parse(req.params.kind);
     const id = idSchema.parse(req.params.id);
     const { body } = z.object({ body: z.string().trim().min(1).max(2000) }).parse(req.body);
-    const exists = kind === 'subscription' ? await prisma.subscriptionPaymentRecord.findUnique({ where: { id }, select: { id: true } })
-      : await prisma.paymentRecord.findUnique({ where: { id }, select: { id: true } });
+    const exists = await prisma.subscriptionPaymentRecord.findUnique({ where: { id }, select: { id: true } });
     if (!exists) throw missing();
     const note = await prisma.$transaction(async (tx) => {
       const created = await tx.adminPaymentNote.create({ data: { targetType: kind, targetId: id, body, authorId: actor(req) } });

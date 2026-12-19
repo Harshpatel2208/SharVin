@@ -18,6 +18,15 @@ export const siteContentInput = z.object({
 const contentKey = z.enum(['banner', 'releaseNotes']);
 export const emptySiteContent = { enabled: false, title: '', body: '' };
 
+export function subscriptionMonthRange(now = new Date()) {
+  const offset = 330 * 60_000;
+  const india = new Date(now.getTime() + offset);
+  return {
+    start: new Date(Date.UTC(india.getUTCFullYear(), india.getUTCMonth(), 1) - offset),
+    end: new Date(Date.UTC(india.getUTCFullYear(), india.getUTCMonth() + 1, 1) - offset),
+  };
+}
+
 export const publicSiteRouter = Router();
 publicSiteRouter.get('/content', async (_req, res, next) => {
   try {
@@ -39,9 +48,23 @@ export function registerAdminFeatures(router: Router) {
         skip: (current - 1) * 50, take: 51, select: {
           id: true, status: true, isTrial: true, expiresAt: true, lastPaymentDate: true, amountPaid: true,
           user: { select: { id: true, fullName: true, businessName: true } },
-          package: { select: { packageCode: true } },
+          package: { select: { packageCode: true, packageName: true, priceMonthly: true } },
         } });
-      res.json({ success: true, data: { subscriptions: rows.slice(0, 50), hasMore: rows.length > 50 } });
+      const { start, end } = subscriptionMonthRange();
+      // Only verified payment webhooks represent money received. Offers and simulations do not.
+      const where = { source: 'webhook', createdAt: { gte: start, lt: end } };
+      const visible = rows.slice(0, 50);
+      const [total, byUser] = await Promise.all([
+        prisma.subscriptionPaymentRecord.aggregate({ where, _sum: { amount: true } }),
+        prisma.subscriptionPaymentRecord.groupBy({ by: ['userId'], where: {
+          ...where, userId: { in: visible.map((row) => row.user.id) },
+        }, _sum: { amount: true } }),
+      ]);
+      const received = new Map(byUser.map((row) => [row.userId, row._sum.amount]));
+      res.json({ success: true, data: {
+        subscriptions: visible.map((row) => ({ ...row, receivedThisMonth: received.get(row.user.id) ?? 0 })),
+        month: { start, end, received: total._sum.amount ?? 0 }, hasMore: rows.length > 50,
+      } });
     } catch (error) { next(error); }
   });
   router.get('/offers', async (req, res, next) => {

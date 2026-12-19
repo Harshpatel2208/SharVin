@@ -64,7 +64,7 @@ export function registerAdminReports(router: Router) {
   });
   router.get('/export', async (req, res, next) => {
     try {
-      const kind = z.enum(['users', 'subscription', 'b2b', 'balances']).parse(req.query.kind);
+      const kind = z.enum(['users', 'subscription']).parse(req.query.kind);
       await audit(prisma, actor(req), 'CSV_EXPORTED', kind);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="sharvin-' + kind + '.csv"');
@@ -72,8 +72,6 @@ export function registerAdminReports(router: Router) {
       const headers = {
         users: ['ID', 'Name', 'Business', 'Email', 'Phone', 'Approval', 'Active', 'Created'],
         subscription: ['ID', 'User ID', 'Plan', 'Months', 'Amount', 'Base amount', 'Date'],
-        b2b: ['ID', 'Retailer ID', 'Wholesaler ID', 'Amount', 'Status', 'Date'],
-        balances: ['ID', 'Retailer ID', 'Wholesaler ID', 'Balance', 'Last transaction'],
       };
       await writeLine(res, headers[kind]);
       while (!res.destroyed) {
@@ -82,17 +80,9 @@ export function registerAdminReports(router: Router) {
           const rows = await prisma.user.findMany({ ...options, select: { id: true, fullName: true, businessName: true, email: true, phoneNumber: true, approvalStatus: true, isActive: true, createdAt: true } });
           for (const r of rows) await writeLine(res, [r.id, r.fullName, r.businessName, r.email, r.phoneNumber, r.approvalStatus, r.isActive, r.createdAt]);
           cursor = rows.at(-1)?.id;
-        } else if (kind === 'subscription') {
-          const rows = await prisma.subscriptionPaymentRecord.findMany(options);
-          for (const r of rows) await writeLine(res, [r.id, r.userId, r.packageCode, r.billingMonths, r.amount, r.baseAmount, r.createdAt]);
-          cursor = rows.at(-1)?.id;
-        } else if (kind === 'b2b') {
-          const rows = await prisma.paymentRecord.findMany({ ...options, select: { id: true, retailerId: true, wholesalerId: true, amount: true, paymentStatus: true, paymentDate: true } });
-          for (const r of rows) await writeLine(res, [r.id, r.retailerId, r.wholesalerId, r.amount, r.paymentStatus, r.paymentDate]);
-          cursor = rows.at(-1)?.id;
         } else {
-          const rows = await prisma.ledgerAccount.findMany({ ...options, select: { id: true, retailerId: true, wholesalerId: true, currentBalance: true, lastTransactionAt: true } });
-          for (const r of rows) await writeLine(res, [r.id, r.retailerId, r.wholesalerId, r.currentBalance, r.lastTransactionAt]);
+          const rows = await prisma.subscriptionPaymentRecord.findMany({ ...options, where: { source: 'webhook' } });
+          for (const r of rows) await writeLine(res, [r.id, r.userId, r.packageCode, r.billingMonths, r.amount, r.baseAmount, r.createdAt]);
           cursor = rows.at(-1)?.id;
         }
         if (!cursor) break;

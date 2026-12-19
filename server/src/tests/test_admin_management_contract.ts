@@ -8,7 +8,7 @@ import { prisma } from '../db';
 import { errorHandler } from '../middleware/error.middleware';
 import authRoutes from '../modules/auth/auth.routes';
 import { adminRouter } from '../modules/admin/admin.routes';
-import { publicSiteRouter } from '../modules/admin/admin-features';
+import { publicSiteRouter, subscriptionMonthRange } from '../modules/admin/admin-features';
 import { engagementRouter } from '../modules/engagement/engagement.routes';
 import notificationRoutes from '../modules/notifications/notification.routes';
 import { supportRouter, adminSupportRouter } from '../modules/support/support.routes';
@@ -149,6 +149,25 @@ test('approval, admin access, offers, website and feedback work in an isolated t
     assert.ok(report.data.users >= 2);
     const planStatus = await call('/admin/subscription-status', 'GET', undefined, adminLogin.cookie);
     assert.ok(planStatus.data.subscriptions.some((row: { user: { id: string } }) => row.user.id === customer.id));
+    const boundary = subscriptionMonthRange(new Date('2026-12-31T18:30:00.000Z'));
+    assert.equal(boundary.start.toISOString(), '2026-12-31T18:30:00.000Z');
+    assert.equal(boundary.end.toISOString(), '2027-01-31T18:30:00.000Z');
+    const month = subscriptionMonthRange();
+    await prisma.subscriptionPaymentRecord.createMany({ data: [
+      { userId: customer.id, packageCode: 'retailer_full_pos', billingMonths: 1, amount: '123.45', baseAmount: '123.45',
+        paymentReference: randomUUID(), source: 'webhook', createdAt: month.start },
+      { userId: customer.id, packageCode: 'retailer_full_pos', billingMonths: 1, amount: '500.00', baseAmount: '500.00',
+        paymentReference: randomUUID(), source: 'simulation', createdAt: month.start },
+      { userId: customer.id, packageCode: 'retailer_full_pos', billingMonths: 1, amount: '700.00', baseAmount: '700.00',
+        paymentReference: randomUUID(), source: 'webhook', createdAt: new Date(month.start.getTime() - 1) },
+    ] });
+    const revenue = (await call('/admin/subscription-status', 'GET', undefined, adminLogin.cookie)).data;
+    assert.equal(Number(revenue.subscriptions.find((row: { user: { id: string } }) => row.user.id === customer.id).receivedThisMonth), 123.45);
+    assert.equal(Math.round(Number(revenue.month.received) * 100), Math.round(Number(planStatus.data.month.received) * 100) + 12345);
+    await call('/admin/subscription-status', 'GET', undefined, login.cookie, 403);
+    await call('/admin/payments?kind=b2b', 'GET', undefined, adminLogin.cookie, 400);
+    await call('/admin/payment-notes/b2b/' + randomUUID(), 'GET', undefined, adminLogin.cookie, 400);
+    await call('/admin/export?kind=b2b', 'GET', undefined, adminLogin.cookie, 400);
     const feature = await call('/engagement/feedback', 'POST', { kind: 'FEATURE', title: 'Request', body: 'Example' }, login.cookie, 201);
     await call('/engagement/features/' + feature.data.id + '/vote', 'PUT', { voted: true }, adminLogin.cookie);
     const features = await call('/engagement/features', 'GET', undefined, adminLogin.cookie);
