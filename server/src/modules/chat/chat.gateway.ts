@@ -135,8 +135,11 @@ export function registerChatGateway(io: any, frontendOrigin: string): void {
       const decoded = jwt.verify(token, getJwtSecret(), {
         algorithms: ['HS256'], issuer: 'sharvin-api', audience: 'sharvin-clients',
       }) as JwtAuthPayload;
+      if (!decoded.exp || !['owner', 'retailer_staff', 'wholesaler_staff'].includes(decoded.principalKind || 'owner')) {
+        return next(new Error('Invalid session'));
+      }
       const activeTenant = await prisma.user.findFirst({
-        where: { id: decoded.userId, isActive: true, isEmailVerified: true, userType: decoded.userType },
+        where: { id: decoded.userId, isActive: true, isEmailVerified: true, approvalStatus: 'APPROVED', userType: decoded.userType },
         select: { id: true },
       });
       if (!activeTenant) return next(new Error('Account is inactive or email is unverified'));
@@ -162,6 +165,7 @@ export function registerChatGateway(io: any, frontendOrigin: string): void {
         businessName: decoded.businessName,
       };
 
+      socket.data.sessionExpiresAt = decoded.exp * 1000;
       Logger.info(`[Socket.io] Authenticated user: ${socket.data.user.userId} (${socket.data.user.userType})`);
       next();
     } catch (err: any) {
@@ -192,6 +196,10 @@ export function registerChatGateway(io: any, frontendOrigin: string): void {
   // 2. Connection Event Handlers
   io.on('connection', (socket: TypedSocket) => {
     const user = socket.data.user;
+    const expiresAt = (socket.data as SocketData & { sessionExpiresAt: number }).sessionExpiresAt;
+    const expiryTimer = setTimeout(() => socket.disconnect(true), Math.max(0, Math.min(expiresAt - Date.now(), 2_147_483_647)));
+    expiryTimer.unref();
+    socket.once('disconnect', () => clearTimeout(expiryTimer));
     void socket.join(`tenant-notifications:${user.userId}`);
     connectedTenants.set(user.userId, (connectedTenants.get(user.userId) ?? 0) + 1);
     socket.once('disconnect', () => {
